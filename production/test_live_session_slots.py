@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 import unittest
 
-from live_session_slots import choose, JST, CUTOFFS
+from live_session_slots import choose, JST, CUTOFFS, overnight_standby_seconds
 
 DAY = "20261115"
 
@@ -13,6 +13,34 @@ def clock(hour, minute, seconds=0, date=15):
 
 
 class LiveSessionSlotTests(unittest.TestCase):
+    def test_nov29_overnight_launch_reaches_first_capture_window(self):
+        # The 01:29 worker on Nov 29 expired at 07:04. Its replacement was
+        # ready at 10:17, after the Tokyo and Kyoto 1R and 2R capture windows.
+        arrived = clock(1, 29, date=29)
+        old_expiry = arrived + timedelta(minutes=choose(
+            "schedule", "7,22,37,52 0-7 * * 0,1,6", "20261129", arrived
+        )["minutes"])
+        first_window = clock(9, 18, date=29)
+        self.assertLess(old_expiry, first_window)
+
+        worker_ready = arrived + timedelta(seconds=overnight_standby_seconds(arrived), minutes=3)
+        runtime = choose(
+            "schedule", "7,22,37,52 0-7 * * 0,1,6", "20261129", worker_ready
+        )["minutes"]
+        self.assertLess(worker_ready, first_window)
+        self.assertGreater(worker_ready + timedelta(minutes=runtime), clock(10, 10, date=29))
+
+    def test_standby_is_bounded_and_does_not_delay_morning_or_afternoon(self):
+        for time_of_day, seconds in (
+            ((0, 0), 300 * 60),
+            ((5, 15), 135 * 60),
+            ((7, 29, 55), 5),
+            ((7, 30), 0),
+            ((12, 0), 0),
+        ):
+            with self.subTest(time_of_day=time_of_day):
+                self.assertEqual(overnight_standby_seconds(clock(*time_of_day)), seconds)
+
     def test_early_sessions_are_capped_not_truncated_at_old_handoff(self):
         # On-time morning jobs use at most 335 minutes per worker.
         for cron, start, expected in (
