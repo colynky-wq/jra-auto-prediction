@@ -29,10 +29,7 @@ on:
       - 'production/PORTFOLIO_SHADOW_V2.md'
       - '.github/workflows/keibaai-portfolio-research.yml'
   schedule:
-    # 08:25 JST on Sat/Sun/Mon = 23:25 UTC on Fri/Sat/Sun.
-    # By this point the 07:45 live session has published RaceData/SignalData,
-    # so the app can show the current day's research plan before the first races.
-    - cron: '25 23 * * 0,5,6'
+    # Derived research runs after the live capture window.
     # 17:45 JST. Result sync normally finishes by about 17:15 JST.
     - cron: '45 8 * * *'
     # 18:15 JST. Bounded late-result reconciliation after the final race so that
@@ -50,27 +47,21 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      # A heavily delayed 08:25 JST GitHub cron must not publish a large
-      # reference projection while T-10 live bundles are being frozen.
-      # Evening scheduled runs still refresh these read-only projections.
-      - name: Guard delayed morning research during live collection
-        id: morning_window
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = 'schedule' ] && [ "${{ github.event.schedule }}" = '25 23 * * 0,5,6' ]; then
-            hhmm=$(TZ=Asia/Tokyo date +%H%M)
-            if [ "$hhmm" -ge 0900 ] && [ "$hhmm" -lt 1730 ]; then
-              echo 'skip=true' >> "$GITHUB_OUTPUT"
-              echo '::notice::Late morning research run skipped to protect live T-10 capture; evening refresh remains scheduled.'
-            fi
-          fi
       - name: Checkout latest main
-        if: steps.morning_window.outputs.skip != 'true'
         uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
+
+      - name: Reserve live acquisition hours for every trigger
+        id: morning_window
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(python3 production/research_capture_guard.py)" != allowed ]; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+            echo '::notice::Optional portfolio research deferred; live collection takes priority.'
+          fi
 
       - name: Set up Python
         if: steps.morning_window.outputs.skip != 'true'
@@ -149,6 +140,10 @@ jobs:
           }
 
           for attempt in 1 2 3 4; do
+            if [ "$(python production/research_capture_guard.py)" != allowed ]; then
+              echo '::notice::Research retry deferred to evening.'
+              exit 0
+            fi
             git fetch origin main
 
             # Earlier jobs may have built from a main commit that another workflow
@@ -166,6 +161,10 @@ jobs:
             fi
 
             git commit -m 'Update KeibaAI portfolio reviews'
+            if [ "$(python production/research_capture_guard.py)" != allowed ]; then
+              echo '::notice::Research publication deferred to evening.'
+              exit 0
+            fi
             if git push origin HEAD:main; then
               exit 0
             fi
