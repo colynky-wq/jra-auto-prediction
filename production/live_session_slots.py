@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import math
 import os
 from pathlib import Path
+import time
 
 JST = timezone(timedelta(hours=9))
 # 2026-11-22: an actual gap from 10:35 to 10:59 JST caused two missed
@@ -34,6 +35,20 @@ CUTOFFS = {
 }
 MAX_RUNTIME_MINUTES = 335
 MIN_USEFUL_REMAINING_SECONDS = 120
+MORNING_START_HOUR = 7
+MORNING_START_MINUTE = 30
+MAX_STANDBY_MINUTES = 300
+
+
+def overnight_standby_seconds(now: datetime) -> int:
+    """Let an overnight cron arrival hand off before spending the live job's runtime."""
+    if now.utcoffset() is None:
+        raise ValueError("standby requires a timezone-aware clock")
+    now = now.astimezone(JST)
+    morning = now.replace(hour=MORNING_START_HOUR, minute=MORNING_START_MINUTE,
+                          second=0, microsecond=0)
+    until_morning = math.ceil((morning - now).total_seconds())
+    return max(0, min(until_morning, MAX_STANDBY_MINUTES * 60))
 
 
 def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, watchdog_date=None):
@@ -84,7 +99,15 @@ def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, wat
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
+    parser.add_argument("--standby", action="store_true",
+                        help="Wait for the morning in the separate scheduled startup job")
     args = parser.parse_args()
+    if args.standby:
+        seconds = overnight_standby_seconds(datetime.now(JST))
+        print("LIVE_OVERNIGHT_STANDBY_SECONDS", seconds, flush=True)
+        if seconds:
+            time.sleep(seconds)
+        return
     state = choose(
         os.environ.get("KEIBAAI_EVENT_NAME", ""),
         os.environ.get("KEIBAAI_EVENT_SCHEDULE", ""),
