@@ -11,6 +11,7 @@ on:
       - 'production/build_bet_research_data.py'
       - 'production/test_bet_research_data.py'
       - 'production/build_result_data_live.py'
+      - 'production/test_independent_result_collection.py'
       - 'production/result_detail_enrichment.py'
       - 'production/test_result_detail_enrichment.py'
       - 'production/same_day_track_bias.py'
@@ -97,6 +98,7 @@ jobs:
           python -m py_compile production/evaluate_same_day_shadow.py
           python -m py_compile production/same_day_shadow_portfolio_review.py
           python production/test_aligned_portfolio_review.py
+          python production/test_independent_result_collection.py -v
           python production/test_bet_research_data.py
           python production/test_all_bet_recommendation_shadow.py
           python -m pytest -q \
@@ -111,6 +113,8 @@ jobs:
       - name: Choose continuous session runtime
         id: runtime
         shell: bash
+        env:
+          REQUESTED_RESULT_DATE: ${{ inputs.target_date }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then
@@ -130,12 +134,19 @@ jobs:
             exit 2
           fi
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          # Keep one JST target per session; delayed evening runs may cross midnight.
+          target_date="${REQUESTED_RESULT_DATE:-$(TZ=Asia/Tokyo date +%Y%m%d)}"
+          if ! [[ "$target_date" =~ ^[0-9]{8}$ ]] || ! TZ=Asia/Tokyo date -d "${target_date:0:4}-${target_date:4:2}-${target_date:6:2}" +%Y%m%d >/dev/null; then
+            echo 'Invalid target date' >&2
+            exit 2
+          fi
+          echo "target_date=$target_date" >> "$GITHUB_OUTPUT"
 
       - name: Continuously publish results and validation
         env:
-          KEIBAAI_RESULT_DATE: ${{ github.event.inputs.target_date || '' }}
-          KEIBAAI_WIDE_VALIDATE_DATE: ${{ github.event.inputs.target_date || '' }}
-          KEIBAAI_SAME_DAY_DATE: ${{ github.event.inputs.target_date || '' }}
+          KEIBAAI_RESULT_DATE: ${{ steps.runtime.outputs.target_date }}
+          KEIBAAI_WIDE_VALIDATE_DATE: ${{ steps.runtime.outputs.target_date }}
+          KEIBAAI_SAME_DAY_DATE: ${{ steps.runtime.outputs.target_date }}
           KEIBAAI_RESULT_DELAY_MINUTES: '5'
           KEIBAAI_RESULT_POLL_SECONDS: '60'
           KEIBAAI_RESULT_MAX_MINUTES: ${{ steps.runtime.outputs.minutes }}
