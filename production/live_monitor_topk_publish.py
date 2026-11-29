@@ -201,6 +201,11 @@ def publish_race_to_racedata(race, out, *, history=None):
     )
     odds_evidence = (out.attrs.get('winOddsSource') or {}).get('freshnessEvidence')
     if not already_frozen:
+        if formal:
+            post = base.race_post_datetime(base.TARGET_DATE8, race["start_time"])
+            remaining = (post - datetime.fromisoformat(captured_at)).total_seconds()
+            if not base.WINDOW_LATE_MINUTES * 60 <= remaining <= base.WINDOW_EARLY_MINUTES * 60:
+                raise ValueError("formal_prediction_outside_capture_window")
         if not isinstance(odds_evidence, dict) or odds_evidence.get('freshnessStatus') != 'verified_within_30m':
             raise ValueError('verified win-odds origin freshness evidence missing')
         # A borderline-fresh fetch may expire during feature calculation.

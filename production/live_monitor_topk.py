@@ -6,9 +6,13 @@ import os
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+import requests
 
 from horse_identity_runtime import assign_horse_keys
-from win_odds_freshness import validate_win_odds_freshness
+from jra_entry_source import JRAEntryAccessRestricted, JRAEntryUnavailable
+from jra_win_odds_source import JRAAccessRestricted, fetch_jra_win_odds
+from live_capture_policy import FORMAL_TIMING_MARKER
+from win_odds_freshness import WinOddsFreshnessError, validate_win_odds_freshness
 from win_odds_retry import WinOddsFetchError, retryable_win_odds_failure
 
 import live_monitor_dry_run as base
@@ -21,6 +25,114 @@ TOP3_MODEL_PATH = HERE / "lightgbm_top3_fixed_2025.txt"
 UNKNOWN_JOCKEY = "__UNKNOWN_JOCKEY__"
 UNKNOWN_TRAINER = "__UNKNOWN_TRAINER__"
 _INDEPENDENT_ATTEMPTED = set()
+_JRA_FALLBACK_ATTEMPTED: set[tuple[str, str]] = set()
+_JRA_FALLBACK_RESTRICTED: set[str] = set()
+_JRA_ODDS_REQUEST_TIMEOUT = 8
+_JRA_FALLBACK_MIN_SLACK_SECONDS = 20
+
+
+def _read_fresh_win_odds(fetch):
+    requested = base.now_jst()
+    odds, payload = fetch()
+    received = base.now_jst()
+    evidence = validate_win_odds_freshness(payload, received)
+    if len(odds) < 2:
+        raise WinOddsFetchError("insufficient live win odds")
+    return odds, payload, evidence, requested, received
+
+
+def _try_jra_win_odds(race):
+    date8, rid = base.TARGET_DATE8, race["race_id"]
+    key = date8, rid
+    if (base.MODE != "live"
+            or race.get("_prediction_timing") != FORMAL_TIMING_MARKER
+            or os.environ.get("KEIBAAI_ENABLE_JRA_WIN_ODDS_FALLBACK") != "1"
+            or os.environ.get("KEIBAAI_ODDS_SOURCE", "netkeiba_api").strip() != "netkeiba_api"
+            or key in _JRA_FALLBACK_ATTEMPTED or date8 in _JRA_FALLBACK_RESTRICTED):
+        return None
+
+    restriction = HERE.parent / "reports" / date8 / "JRAWinOddsFallbackAccessRestricted.json"
+    if restriction.exists():
+        return None
+
+    post = base.race_post_datetime(date8, race["start_time"])
+
+    def seconds_to_post():
+        return (post - base.now_jst()).total_seconds()
+
+    def can_start():
+        return (base.WINDOW_LATE_MINUTES * 60 + _JRA_FALLBACK_MIN_SLACK_SECONDS
+                <= seconds_to_post() <= base.WINDOW_EARLY_MINUTES * 60)
+
+    if not can_start():
+        return None
+
+    def remember_restriction(exc):
+        _JRA_FALLBACK_RESTRICTED.add(date8)
+        print("JRA_WIN_ODDS_FALLBACK_ACCESS_RESTRICTED", rid, str(exc))
+        if os.environ.get("KEIBAAI_PUBLISH_RACEDATA", "").lower() in {"1", "true"}:
+            from prerace_snapshot_runtime import write_once_json
+            try:
+                restriction.parent.mkdir(parents=True, exist_ok=True)
+                write_once_json(restriction, {
+                    "raceDate": post.date().isoformat(),
+                    "raceID": rid,
+                    "atJST": base.now_jst().isoformat(),
+                    "reason": str(exc),
+                })
+            except FileExistsError:
+                pass
+            except OSError as error:
+                print("JRA_WIN_ODDS_FALLBACK_STATUS_NOT_SAVED", type(error).__name__)
+
+    _JRA_FALLBACK_ATTEMPTED.add(key)
+    try:
+        entry_bundle = base.fetch_jra_entry_table(
+            rid, date8, base.JST, observe_win_odds_navigation=True,
+        )
+    except JRAEntryAccessRestricted as exc:
+        remember_restriction(exc)
+        raise
+    except JRAEntryUnavailable as exc:
+        print("JRA_WIN_ODDS_FALLBACK_ENTRY_UNAVAILABLE", rid, str(exc))
+        return None
+
+    navigation = entry_bundle[0].attrs.get("jraWinOddsNavigation")
+    if not navigation or not can_start():
+        print("JRA_WIN_ODDS_FALLBACK_SKIPPED", rid,
+              "navigation_unavailable" if not navigation else "capture_deadline")
+        return None
+
+    try:
+        with requests.Session() as session:
+            observation = _read_fresh_win_odds(lambda: fetch_jra_win_odds(
+                rid, date8, session=session, clock=base.now_jst,
+                navigation_cache={key: navigation}, request_timeout=_JRA_ODDS_REQUEST_TIMEOUT,
+            ))
+    except JRAAccessRestricted as exc:
+        remember_restriction(exc)
+        return None
+    except (WinOddsFetchError, WinOddsFreshnessError) as exc:
+        print("JRA_WIN_ODDS_FALLBACK_UNAVAILABLE", rid, str(exc))
+        return None
+
+    if seconds_to_post() < base.WINDOW_LATE_MINUTES * 60:
+        print("JRA_WIN_ODDS_FALLBACK_SKIPPED", rid, "received_after_capture_deadline")
+        return None
+    print("JRA_WIN_ODDS_FALLBACK_FRESH", rid, observation[2]["sourceUpdatedAtJST"])
+    return observation, entry_bundle
+
+
+def _select_live_win_odds(race):
+    try:
+        observation = _read_fresh_win_odds(lambda: base.fetch_win_odds(race["race_id"]))
+    except WinOddsFreshnessError as exc:
+        if str(exc) == "win_odds_source_stale_over_30m":
+            fallback = _try_jra_win_odds(race)
+            if fallback is not None:
+                return fallback
+        raise
+    return observation, None
 
 
 def _match_history_name_or_current(
@@ -78,13 +190,8 @@ def predict_live_race_topk(
     if race.get("surface") not in {"芝", "ダ"} or not race.get("distance"):
         raise RuntimeError(f"course could not be resolved: {race}")
 
-    odds_requested = base.now_jst()
     try:
-        odds, win_odds_payload = base.fetch_win_odds(rid)
-        odds_received = base.now_jst()
-        win_odds_freshness = validate_win_odds_freshness(win_odds_payload, odds_received)
-        if len(odds) < 2:
-            raise WinOddsFetchError("insufficient live win odds")
+        observation, entry_bundle = _select_live_win_odds(race)
     except Exception as exc:
         # Explicit research opt-in, limited to the existing default provider.
         # A JRA odds access refusal must never trigger additional JRA requests.
@@ -103,11 +210,10 @@ def predict_live_race_topk(
                 print("NO_CURRENT_ODDS_INDEPENDENT_ERROR", rid, repr(research_error))
         raise
 
-    entries, entry_time, entry_url = base.fetch_jra_entry_table(
-        rid,
-        base.TARGET_DATE8,
-        base.JST,
-    )
+    odds, win_odds_payload, win_odds_freshness, odds_requested, odds_received = observation
+    if entry_bundle is None:
+        entry_bundle = base.fetch_jra_entry_table(rid, base.TARGET_DATE8, base.JST)
+    entries, entry_time, entry_url = entry_bundle
     print("JRA official entry parsed:", len(entries), "fetched_at:", entry_time)
     print("JRA entry URL:", entry_url)
     research_entry_evidence = entries.attrs.get('allBetEntryEvidence')

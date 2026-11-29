@@ -13,6 +13,7 @@ import html as html_lib
 import os
 import re
 from datetime import datetime
+from time import monotonic
 from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 
 import numpy as np
@@ -218,12 +219,22 @@ class JRAEntryAccessRestricted(RuntimeError):
     """Official access restriction observed during public route discovery."""
 
 
+def _entry_request_timeout(deadline: float | None) -> float:
+    if deadline is None:
+        return 20
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise JRAEntryUnavailable("jra_entry_navigation_budget_elapsed")
+    return min(8, remaining)
+
+
 def discover_entry_url(
     race_id: str,
     date8: str,
     session: requests.Session,
     *,
     abort_on_restricted: bool = False,
+    request_deadline: float | None = None,
 ) -> str | None:
     """Discover the routed JRA accessD URL for one race.
 
@@ -259,9 +270,10 @@ def discover_entry_url(
             continue
         visited.add(page_url)
 
+        timeout = _entry_request_timeout(request_deadline)
         try:
             cname = _get_cname(page_url)
-            request_options = {"timeout": 20}
+            request_options = {"timeout": timeout}
             if abort_on_restricted:
                 # Do not follow a redirect during opt-in odds research.
                 # Preserve the old Session API for ordinary entry discovery.
@@ -502,13 +514,19 @@ def fetch_entry_table(
     race_id: str,
     date8: str,
     jst,
+    *,
+    observe_win_odds_navigation: bool = False,
 ):
     """Return (DataFrame, fetch_time, actual_url), matching Colab contract."""
 
     session = requests.Session()
     session.headers.update(HEADERS)
 
-    discovered = discover_entry_url(race_id, date8, session, abort_on_restricted=True)
+    # In the fallback path this is additional work after rejecting netkeiba.
+    # Cap navigation time so failures cannot hold up other races for minutes.
+    deadline = monotonic() + 20 if observe_win_odds_navigation else None
+    options = {"request_deadline": deadline} if deadline is not None else {}
+    discovered = discover_entry_url(race_id, date8, session, abort_on_restricted=True, **options)
     direct = _make_direct_entry_url(race_id, date8)
 
     urls: list[str] = []
@@ -520,14 +538,17 @@ def fetch_entry_table(
     last_error = None
 
     for url in urls:
+        timeout = _entry_request_timeout(deadline)
         try:
-            r = session.get(url, timeout=20)
+            options = {"allow_redirects": False} if observe_win_odds_navigation else {}
+            r = session.get(url, timeout=timeout, **options)
             fetch_time = pd.Timestamp(datetime.now(jst))
 
             print("JRA entry URL:", url)
             print("JRA entry HTTP:", r.status_code, "bytes:", len(r.content))
 
-            if r.status_code in (401, 403, 429, 451):
+            if (r.status_code in (401, 403, 429, 451)
+                    or (observe_win_odds_navigation and 300 <= r.status_code < 400)):
                 raise JRAEntryAccessRestricted(f"jra_entry_access_restricted_http_{r.status_code}")
             if r.status_code != 200:
                 last_error = f"HTTP={r.status_code}"
@@ -537,6 +558,14 @@ def fetch_entry_table(
             if any(message in text for message in ("アクセスが集中", "ご指定のページに接続できません")):
                 raise JRAEntryAccessRestricted("jra_entry_access_restricted_page")
             d = _parse_entry_table(text, race_id)
+            if observe_win_odds_navigation:
+                # Reuse the entry page already needed by the model. No second
+                # navigation crawl and no guessed odds link for the fallback.
+                from jra_win_odds_source import JRAWinOddsError, discover_win_odds_cname
+                try:
+                    d.attrs["jraWinOddsNavigation"] = (url, discover_win_odds_cname(text))
+                except JRAWinOddsError as exc:
+                    print("JRA_WIN_ODDS_NAVIGATION_UNAVAILABLE", race_id, str(exc))
 
             # Optional metadata only. A research-parser failure must never
             # change the existing model input or block app predictions.
@@ -555,13 +584,14 @@ def fetch_entry_table(
                     from prerace_snapshot_runtime import parse_snapshot
                     parse_snapshot(text, race_id, date8, url, fetch_time.to_pydatetime(), d)
                     track = None
-                    try:
-                        from track_observation_runtime import fetch_track_observation
-                        track = fetch_track_observation(session, str(race_id)[4:6], date8)
-                    except Exception as exc:
-                        print("PRERACE_TRACK_UNAVAILABLE", race_id, str(exc))
-                        from pace_recording_events import record_event
-                        record_event(str(race_id), date8, "track_unavailable", exc)
+                    if not observe_win_odds_navigation:
+                        try:
+                            from track_observation_runtime import fetch_track_observation
+                            track = fetch_track_observation(session, str(race_id)[4:6], date8)
+                        except Exception as exc:
+                            print("PRERACE_TRACK_UNAVAILABLE", race_id, str(exc))
+                            from pace_recording_events import record_event
+                            record_event(str(race_id), date8, "track_unavailable", exc)
                     saved = persist_snapshot(text, race_id, date8, url, fetch_time.to_pydatetime(), d, track_observation=track)
                     if saved: print("PRERACE_SNAPSHOT_SAVED", race_id, saved.name)
                     try:
