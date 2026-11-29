@@ -1,9 +1,8 @@
-"""Experimental read-only JRA official HTML *interim* win-odds adapter.
+"""Read-only JRA official HTML *interim* win-odds adapter.
 
 Uses only public JRA navigation tokens observed in an entry page. No invented
-CNAME, authentication, private endpoint or bypass. Not scheduled in production
-until terms and live response accuracy have been verified. All parser failures
-are fail closed, and the source clock is never replaced by HTTP receipt time.
+CNAME, authentication, private endpoint or bypass. Parser failures are
+fail closed, and the source clock is never replaced by HTTP receipt time.
 """
 from __future__ import annotations
 
@@ -56,7 +55,15 @@ def _require_http_ok(response, step: str) -> None:
 
 def discover_win_odds_cname(entry_html: str) -> str:
     """Read the official public odds link from an observed race entry page."""
-    tokens = {m.group(2) for m in ACTION_PATTERN.finditer(entry_html)}
+    soup = BeautifulSoup(entry_html, "html.parser")
+    # Both navigation menus link to the general odds index using the same
+    # action. Only the button in the actual race card selects this race.
+    tokens = {
+        match.group(2)
+        for link in soup.select("li.odds a[onclick]")
+        if link.get_text(strip=True) == "オッズ"
+        for match in ACTION_PATTERN.finditer(link["onclick"])
+    }
     if len(tokens) != 1:
         raise JRAWinOddsError("expected_one_observed_jra_win_odds_navigation_token")
     token = tokens.pop()
@@ -91,8 +98,9 @@ def parse_jra_win_odds(html: str, race_id: str, date8: str,
         raise JRAWinOddsError("expected_jra_win_odds_number_order_header")
     _identity(labels[0], race_id, date8)
 
+    # The separate date_line block also contains a clock: scheduled post.
     times = [node.get_text(" ", strip=True)
-             for node in soup.select("div.cell.time strong")]
+             for node in soup.select("div.refresh_line div.cell.time strong")]
     if len(times) != 1 or any("最終" in t or "確定" in t for t in times):
         raise JRAWinOddsError("jra_odds_interim_time_missing_or_final")
     m = INTERIM_LABEL.fullmatch(times[0])
@@ -150,6 +158,7 @@ def fetch_jra_win_odds(race_id: str, date8: str, *,
                        session: requests.Session | None = None,
                        clock=lambda: datetime.now(JST),
                        navigation_cache: dict[tuple[str, str], tuple[str, str]] | None = None,
+                       request_timeout: float = 20,
                        ) -> tuple[pd.DataFrame, dict]:
     """Read one JRA HTML snapshot; cache only observed navigation within a run.
 
@@ -175,7 +184,7 @@ def fetch_jra_win_odds(race_id: str, date8: str, *,
         if not entry_url or not entry_url.startswith(ACCESS_D + "?"):
             raise JRAWinOddsError("jra_entry_navigation_unavailable")
         try:
-            response = session.get(entry_url, timeout=20, allow_redirects=False)
+            response = session.get(entry_url, timeout=request_timeout, allow_redirects=False)
         except requests.exceptions.RequestException as exc:
             raise JRAWinOddsError("jra_entry_transport_failure") from exc
         _require_http_ok(response, "entry")
@@ -193,7 +202,7 @@ def fetch_jra_win_odds(race_id: str, date8: str, *,
     try:
         response = session.post(ACCESS_O, data={"cname": token},
                                 headers={"Referer": entry_url},
-                                timeout=20, allow_redirects=False)
+                                timeout=request_timeout, allow_redirects=False)
     except requests.exceptions.RequestException as exc:
         raise JRAWinOddsError("jra_odds_transport_failure") from exc
     received = clock()

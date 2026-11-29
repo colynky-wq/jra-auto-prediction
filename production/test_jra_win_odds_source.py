@@ -13,12 +13,18 @@ from jra_win_odds_source import (
 )
 from win_odds_freshness import WinOddsFreshnessError, validate_win_odds_freshness
 from win_odds_retry import retryable_win_odds_failure
-from jra_entry_source import JRAEntryAccessRestricted, discover_entry_url
+from jra_entry_source import JRAEntryAccessRestricted, JRAEntryUnavailable, discover_entry_url
 
 RACE = "202605050602"
 DATE = "20261123"
 RECEIVED = datetime(2026, 11, 23, 10, 22, tzinfo=ZoneInfo("Asia/Tokyo"))
-TOKEN = "pw15oli00/6D"
+TOKEN = "pw151ou1005202605060220261123Z/74"
+
+
+def entry_html():
+    return f"""<nav><a onclick="doAction('/JRADB/accessO.html','pw15oli00/6D')">オッズ</a></nav>
+    <li id="related_menu_odds"><a onclick="doAction('/JRADB/accessO.html','pw15oli00/6D')">オッズ</a></li>
+    <li class="odds"><a onclick="return doAction('/JRADB/accessO.html','{TOKEN}')">オッズ</a></li>"""
 
 
 def html(*, clock="10時20分現在オッズ", label="2026年11月23日（月曜）5回東京6日 2レース",
@@ -29,11 +35,24 @@ def html(*, clock="10時20分現在オッズ", label="2026年11月23日（月曜
         for n, odd in rows
     )
     return (f'<h1>単勝・複勝オッズ（馬番順）<span class="opt">{label}</span></h1>'
-            f'<div class="cell time"><strong>{clock}</strong></div>'
+            '<div class="date_line"><div class="cell time">発走時刻：<strong>10時32分</strong></div></div>'
+            f'<div class="refresh_line"><div class="cell time"><strong>{clock}</strong></div></div>'
             f'<table class="basic narrow-xy tanpuku">{body}</table>')
 
 
 class JRAWinOddsSourceTests(unittest.TestCase):
+    def test_entry_navigation_budget_stops_before_next_request(self):
+        from unittest.mock import Mock
+        session = Mock()
+        session.get.return_value.status_code = 500
+        session.get.return_value.content = b""
+        with patch("jra_entry_source.monotonic", side_effect=[10, 31]):
+            with self.assertRaisesRegex(JRAEntryUnavailable, "budget_elapsed"):
+                discover_entry_url(RACE, DATE, session, abort_on_restricted=True,
+                                   request_deadline=30)
+        session.get.assert_called_once()
+        self.assertEqual(session.get.call_args.kwargs["timeout"], 8)
+
     def test_interim_correct_race_and_origination_minute(self):
         odds, source = parse_jra_win_odds(html(), RACE, DATE, RECEIVED)
         self.assertEqual(odds["馬番"].tolist(), [1, 2, 3])
@@ -122,12 +141,12 @@ class JRAWinOddsSourceTests(unittest.TestCase):
             parse_jra_win_odds(html(rows=[(1, "2.5"), (2, "--")]), RACE, DATE, RECEIVED)
 
     def test_observed_navigation_token_only(self):
-        entry = '<a onclick="doAction(\x27/JRADB/accessO.html\x27,\x27pw15oli00/6D\x27)">オッズ</a>'
+        entry = entry_html()
         self.assertEqual(discover_win_odds_cname(entry), TOKEN)
         with self.assertRaises(JRAWinOddsError):
-            discover_win_odds_cname("<a>オッズ</a>")
+            discover_win_odds_cname(entry.split('<li class="odds">')[0])
         with self.assertRaises(JRAWinOddsError):
-            discover_win_odds_cname(entry + entry.replace(TOKEN, "pw15oli00/6E"))
+            discover_win_odds_cname(entry + entry.replace(TOKEN, TOKEN[:-2] + "6E"))
 
     def test_no_source_fabricated_from_receipt(self):
         for source in ("09時52分現在オッズ", "09時50分現在オッズ"):
@@ -143,7 +162,7 @@ class JRAWinOddsSourceTests(unittest.TestCase):
             def __init__(self, content):
                 self.content = content.encode("shift_jis")
 
-        entry = '<a onclick="doAction(\x27/JRADB/accessO.html\x27,\x27pw15oli00/6D\x27)">オッズ</a>'
+        entry = entry_html()
         class Session:
             def __init__(self):
                 self.headers = {}
@@ -176,7 +195,7 @@ class JRAWinOddsSourceTests(unittest.TestCase):
             def __init__(self):
                 self.headers = {}
             def get(self, *args, **kwargs):
-                return Response('<a onclick="doAction(\'/JRADB/accessO.html\',\'pw15oli00/6D\')">オッズ</a>')
+                return Response(entry_html())
             def post(self, *args, **kwargs):
                 return Response(html())
         with patch("jra_win_odds_source.discover_entry_url",
@@ -215,7 +234,7 @@ class JRAWinOddsSourceTests(unittest.TestCase):
             def __init__(self, content):
                 self.content = content.encode("shift_jis")
 
-        entry = '<a onclick="doAction(\x27/JRADB/accessO.html\x27,\x27pw15oli00/6D\x27)">オッズ</a>'
+        entry = entry_html()
         class Session:
             def __init__(self):
                 self.headers = {}

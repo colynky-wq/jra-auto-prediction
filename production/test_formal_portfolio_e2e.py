@@ -139,6 +139,10 @@ class PortfolioE2E(unittest.TestCase):
                     real_axis(rt,r,s,Clock.current)))
 
             # Exercise the actual production publisher and both background workers.
+            Clock.current = NOW + timedelta(minutes=5)
+            with self.assertRaisesRegex(ValueError, "formal_prediction_outside_capture_window"):
+                publisher.publish_race_to_racedata(race, frame)
+            Clock.current = NOW
             try:
                 publisher.publish_race_to_racedata(race,frame)
             except Exception as exc:
