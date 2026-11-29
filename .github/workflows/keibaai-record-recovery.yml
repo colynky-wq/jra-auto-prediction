@@ -114,12 +114,12 @@ jobs:
           git config user.name 'KeibaAI GitHub Actions'
           git config user.email 'keibaai@users.noreply.github.com'
           mkdir -p "$RECOVERY_ROOT"
-          # Recent artifacts plus the two original weekend runs located during
+          # Recent artifacts plus the original weekend runs located during
           # incident investigation. Only trusted main live workflow artifacts.
           for page in 1 2 3; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page" --jq '.artifacts[] | select(.expired == false and (.name | test("^keibaai-live-outbox-[0-9]+$"))) | .workflow_run.id'
           done > "$RECOVERY_ROOT/runs.txt"
-          printf '%s\n' 46221689679 46236849692 >> "$RECOVERY_ROOT/runs.txt"
+          printf '%s\n' 46099141737 46108872192 46122040567 46165167991 46210225113 46221689679 46236849692 >> "$RECOVERY_ROOT/runs.txt"
           sort -un "$RECOVERY_ROOT/runs.txt" -o "$RECOVERY_ROOT/runs.txt"
           failed=0
           while read -r id; do
