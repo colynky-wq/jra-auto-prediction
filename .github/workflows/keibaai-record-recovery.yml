@@ -1,0 +1,151 @@
+name: KeibaAI Original Record Recovery
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/keibaai-record-recovery.yml'
+  workflow_dispatch:
+    inputs:
+      recover_weekend_results:
+        description: 'Recover completed 2026-11-28 and 2026-11-29 results only'
+        type: boolean
+        default: true
+  schedule:
+    - cron: '35 10 * * *' # 19:35 JST; no new prediction capture
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: keibaai-original-record-recovery
+  cancel-in-progress: false
+
+jobs:
+  results:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.recover_weekend_results)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        date: ['20261128', '20261129']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r production/requirements.txt 'requests==2.32.5' 'beautifulsoup4==4.13.4' 'lxml==6.0.2'
+      - name: Recover completed official results and publish receipts
+        env:
+          KEIBAAI_RESULT_DATE: ${{ matrix.date }}
+          KEIBAAI_RESULT_OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'KeibaAI GitHub Actions'
+          git config user.email 'keibaai@users.noreply.github.com'
+          mkdir -p "$KEIBAAI_RESULT_OUTBOX"
+          name="keibaai-result-outbox-$KEIBAAI_RESULT_DATE"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [ -n "$previous" ] && [ "$previous" != "$GITHUB_RUN_ID" ]; then
+            gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$KEIBAAI_RESULT_OUTBOX"
+          fi
+          python production/result_publication_outbox.py --date "$KEIBAAI_RESULT_DATE" --outbox "$KEIBAAI_RESULT_OUTBOX" --attempts 2 || true
+          git fetch --no-tags origin main
+          git reset --hard origin/main
+          build_rc=0
+          timeout 15m python -u production/build_result_data_live.py || build_rc=$?
+          python production/result_publication_outbox.py --date "$KEIBAAI_RESULT_DATE" --outbox "$KEIBAAI_RESULT_OUTBOX"
+          git fetch --no-tags origin main
+          python - <<'PY'
+          import json, os, subprocess
+          day = os.environ["KEIBAAI_RESULT_DATE"]
+          def read(path):
+              return json.loads(subprocess.check_output(["git", "show", "origin/main:" + path]))
+          expected = {r["raceID"] for r in read(f"reports/{day}/PaceRecordingSchedule.json")["races"]}
+          actual = {r["raceID"] for r in read(f"reports/{day}/ResultData.json")}
+          print("RECOVERED_OFFICIAL_RESULTS", day, "known_schedule", len(expected),
+                "published", len(actual), "missing", sorted(expected - actual))
+          if expected - actual:
+              raise SystemExit("Known scheduled results still missing")
+          PY
+          test "$build_rc" -eq 0
+      - name: Preserve unsent result receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-result-outbox-${{ matrix.date }}
+          path: ${{ runner.temp }}/keibaai-result-outbox/
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r production/requirements.txt 'requests==2.32.5' 'beautifulsoup4==4.13.4' 'lxml==6.0.2'
+      - name: Verify and replay original complete prediction records only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ROOT: ${{ runner.temp }}/original-live-artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          hhmm=$(TZ=Asia/Tokyo date +%H%M)
+          if [ "$hhmm" -ge 0600 ] && [ "$hhmm" -lt 1800 ]; then
+            echo '::notice::Recovery deferred outside the active capture window.'
+            exit 0
+          fi
+          git config user.name 'KeibaAI GitHub Actions'
+          git config user.email 'keibaai@users.noreply.github.com'
+          mkdir -p "$RECOVERY_ROOT"
+          # Recent artifacts plus the two original weekend runs located during
+          # incident investigation. Only trusted main live workflow artifacts.
+          for page in 1 2 3; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page" --jq '.artifacts[] | select(.expired == false and (.name | test("^keibaai-live-outbox-[0-9]+$"))) | .workflow_run.id'
+          done > "$RECOVERY_ROOT/runs.txt"
+          printf '%s\n' 46221689679 46236849692 >> "$RECOVERY_ROOT/runs.txt"
+          sort -un "$RECOVERY_ROOT/runs.txt" -o "$RECOVERY_ROOT/runs.txt"
+          failed=0
+          while read -r id; do
+            [[ "$id" =~ ^[0-9]+$ ]] || continue
+            meta=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+            if ! jq -e --arg repo "$GITHUB_REPOSITORY" '.head_branch == "main" and .head_repository.full_name == $repo and .status == "completed" and (.event == "schedule" or .event == "workflow_dispatch") and (.path | split("@")[0]) == ".github/workflows/keibaai-live-permanent.yml"' <<< "$meta" >/dev/null; then
+              continue
+            fi
+            name="keibaai-live-outbox-$id"
+            if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$name"; then
+              continue
+            fi
+            folder="$RECOVERY_ROOT/$id"
+            mkdir -p "$folder"
+            if ! gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$folder"; then
+              failed=1
+              continue
+            fi
+            if [ ! -f "$folder/state.json" ]; then
+              echo "::warning::Original manifest unavailable for $id"
+              failed=1
+              continue
+            fi
+            day=$(jq -r .date8 "$folder/state.json")
+            [[ "$day" =~ ^[0-9]{8}$ ]] || { failed=1; continue; }
+            if [[ "$day" < 20261128 ]]; then continue; fi
+            python production/recover_live_outbox.py --artifact "$folder" || failed=1
+          done < "$RECOVERY_ROOT/runs.txt"
+          exit "$failed"
