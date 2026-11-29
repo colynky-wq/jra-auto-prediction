@@ -150,7 +150,18 @@ class HorseIdentityTests(unittest.TestCase):
         from concurrent.futures import Future
         completed = Future(); completed.set_result(True)
         # Identity projection does not perform real historical odds capture.
-        with tempfile.TemporaryDirectory() as root, patch.object(publisher, "RACEDATA_PATH", Path(root) / "RaceData.json"), patch.object(publisher.base, "TARGET_DATE8", "20261011"), patch.object(publisher, "_refresh_prediction_bundle"), patch('triple_research_runtime.schedule', return_value=completed), patch('all_bet_runtime.schedule', return_value=completed), patch('live_recording_resume.research_sidecars_complete', return_value=True), contextlib.redirect_stdout(io.StringIO()):
+        captured = publisher.base.race_post_datetime("20261011", "11:50")
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(publisher, "RACEDATA_PATH", Path(root) / "RaceData.json"),
+            patch.object(publisher.base, "TARGET_DATE8", "20261011"),
+            patch.object(publisher.base, "now_jst", return_value=captured),
+            patch.object(publisher, "_refresh_prediction_bundle"),
+            patch('triple_research_runtime.schedule', return_value=completed),
+            patch('all_bet_runtime.schedule', return_value=completed),
+            patch('live_recording_resume.research_sidecars_complete', return_value=True),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             frame = pd.DataFrame([row])
             frame.attrs["winOddsSource"] = {"freshnessEvidence": {
                 "sourceField": "data.official_datetime",
