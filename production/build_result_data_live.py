@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -78,14 +79,65 @@ def load_json_list(path: Path) -> list[dict]:
 
 
 def load_predictions() -> list[dict]:
-    if not RACEDATA_PATH.exists():
-        raise RuntimeError(f"RaceData.json not found: {RACEDATA_PATH}")
-    with RACEDATA_PATH.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, list):
-        raise RuntimeError("RaceData.json root must be a JSON array")
+    """Optional display metadata only; never gate result collection on prediction."""
+    return [r for r in load_json_list(RACEDATA_PATH)
+            if isinstance(r, dict) and r.get("raceDate") == wanted_date_text()]
+
+
+def fetch_independent_schedule() -> list[dict]:
+    # Reuse the existing date-scoped race-list reader; no model/history loaded.
+    from live_monitor_dry_run import fetch_schedule
+    return fetch_schedule(TARGET_DATE8)
+
+
+def load_result_schedule() -> list[dict]:
+    """Use the date-scoped schedule, even if no RaceData prediction exists."""
     wanted = wanted_date_text()
-    return [r for r in data if str(r.get("raceDate", "")) == wanted]
+    rows = {}
+    archived = REPORTS_DIR / TARGET_DATE8 / "PaceRecordingSchedule.json"
+
+    def add(row):
+        rid = str(row.get("raceID") or "")
+        start = str(row.get("startTime") or "")
+        if (row.get("raceDate") != wanted or not re.fullmatch(r"\d{12}", rid)
+                or rid[:4] != TARGET_DATE8[:4] or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", start)
+                or not 1 <= int(rid[-2:]) <= 12
+                or row.get("raceNumber") != int(rid[-2:])):
+            return
+        rows[rid] = row
+
+    if archived.exists():
+        try:
+            payload = json.loads(archived.read_text(encoding="utf-8"))
+            if payload.get("raceDate") == wanted:
+                for row in payload.get("races", []):
+                    if isinstance(row, dict):
+                        add(row)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            print("RESULT_SCHEDULE_ARCHIVE_UNAVAILABLE:", repr(exc))
+
+    try:
+        for race in fetch_independent_schedule():
+            surface, distance = race.get("surface"), race.get("distance")
+            course = f"{surface}{distance}m" if surface and distance else None
+            add({"raceDate": wanted, "raceID": race["race_id"],
+                 "venue": race["venue"], "raceNumber": race["race_no"],
+                 "startTime": race["start_time"], "raceName": race.get("race_name"),
+                 "course": course})
+    except (Exception, SystemExit) as exc:
+        # A schedule service failure must not erase independently known races.
+        print("RESULT_SCHEDULE_LIVE_UNAVAILABLE:", repr(exc))
+        if not rows:
+            raise RuntimeError("No independently verified schedule available") from exc
+
+    # Prediction metadata may fill display-only fields, but may not add races,
+    # alter the scheduled identity, or control which horses/results are saved.
+    metadata = {r.get("raceID"): r for r in load_predictions()}
+    for rid, row in rows.items():
+        for field in ("raceName", "course"):
+            if not row.get(field) and metadata.get(rid, {}).get(field):
+                row[field] = metadata[rid][field]
+    return sorted(rows.values(), key=lambda r: (r["startTime"], r["raceID"]))
 
 
 def race_complete(rows: list[dict]) -> bool:
@@ -101,36 +153,44 @@ def race_complete(rows: list[dict]) -> bool:
     return True
 
 
+def complete_official_field(rows: list[dict]) -> bool:
+    # Never accept a blank, partial/unranked table, duplicate horse numbers,
+    # or an unknown status as a completed result. Do not invent missing rows.
+    numbers = [r["number"] for r in rows]
+    if not numbers or sorted(numbers) != list(range(1, max(numbers) + 1)):
+        return False
+    if len(numbers) != len(set(numbers)) or max(numbers) > 18:
+        return False
+    terminal = {"取消", "出走取消", "除外", "競走除外", "中止", "競走中止", "失格"}
+    finishes = []
+    for r in rows:
+        finish = r["finishPosition"]
+        if finish is None:
+            if str(r.get("resultStatus") or "").replace(" ", "").replace("　", "") not in terminal:
+                return False
+        elif not 1 <= finish <= len(rows):
+            return False
+        else:
+            finishes.append(finish)
+        if not r["name"] or r["name"].lower() in {"nan", "none"}:
+            return False
+    return 1 in finishes
+
+
 def build_result_for_race(race: dict) -> dict | None:
     rid = str(race.get("raceID", "")).zfill(12)
-    predicted_horses = race.get("horses") or []
-    predicted_numbers = {
-        int(h.get("number"))
-        for h in predicted_horses
-        if str(h.get("number", "")).strip().isdigit()
-    }
-
-    if not predicted_numbers:
-        print("SKIP no predicted horses:", rid)
-        return None
-
     try:
         d = agg.fetch_result_table(rid)
     except Exception as exc:
         print("RESULT NOT READY:", rid, repr(exc))
         return None
 
+    if ("raceID" not in d or d.empty
+            or set(d["raceID"].astype(str)) != {rid}):
+        print("RESULT IDENTITY UNVERIFIED:", rid)
+        return None
     race_lap = d.attrs.get("raceLap") if hasattr(d, "attrs") else None
     detail_version = int(d.attrs.get("resultDetailVersion", 1)) if hasattr(d, "attrs") else 1
-
-    d = d.loc[d["number"].astype(int).isin(predicted_numbers)].copy()
-    if len(d) != len(predicted_numbers):
-        print(
-            "RESULT INCOMPLETE:", rid,
-            "predicted=", len(predicted_numbers),
-            "result=", len(d),
-        )
-        return None
 
     horses = []
     for _, row in d.sort_values("number").iterrows():
@@ -142,7 +202,7 @@ def build_result_for_race(race: dict) -> dict | None:
         horses.append(
             {
                 "number": int(row["number"]),
-                "name": str(row.get("resultHorseName", "")),
+                "name": str(row.get("resultHorseName", "")).strip(),
                 "finishPosition": int_or_none(row.get("finish")),
                 "resultStatus": str(row.get("resultStatus", "")) or None,
                 "finalOdds": finite_or_none(row.get("finalOdds")),
@@ -152,7 +212,7 @@ def build_result_for_race(race: dict) -> dict | None:
             }
         )
 
-    if not race_complete(horses):
+    if not complete_official_field(horses):
         print("RESULT NOT FINAL ENOUGH:", rid)
         return None
 
@@ -162,10 +222,11 @@ def build_result_for_race(race: dict) -> dict | None:
         "venue": race.get("venue"),
         "raceNumber": race.get("raceNumber"),
         "startTime": race.get("startTime"),
-        "raceName": race.get("raceName"),
-        "course": race.get("course"),
-        "fieldSize": len(predicted_numbers),
+        "raceName": race.get("raceName") or "",
+        "course": race.get("course") or "",
+        "fieldSize": len(horses),
         "resultDetailVersion": max(2, detail_version),
+        "resultCollectionSource": "independent_schedule_jra_result",
         "raceLap": race_lap,
         "resultUpdatedAtJST": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S"),
         "horses": horses,
@@ -185,9 +246,9 @@ def main() -> None:
     os.environ["KEIBAAI_AGGREGATE_DATE"] = TARGET_DATE8
     agg.TARGET_DATE8 = TARGET_DATE8
 
-    predictions = load_predictions()
-    if not predictions:
-        print("No RaceData races for target date; leave ResultData unchanged.")
+    schedule = load_result_schedule()
+    if not schedule:
+        print("No scheduled races for target date; leave ResultData unchanged.")
         return
 
     day_path = REPORTS_DIR / TARGET_DATE8 / "ResultData.json"
@@ -204,11 +265,16 @@ def main() -> None:
         if str(r.get("raceID", "")).strip()
     }
 
+    # Historical result recovery must never replace a newer app result view.
+    root_dates = [str(r.get("raceDate") or "") for r in load_json_list(RESULTDATA_PATH)
+                  if isinstance(r, dict)]
+    publish_root = not root_dates or max(root_dates) <= wanted_date_text()
+
     eligible = 0
     added_or_refreshed = 0
     waiting = 0
 
-    for race in predictions:
+    for race in schedule:
         rid = str(race.get("raceID", "")).zfill(12)
         if not already_started(race):
             continue
@@ -224,7 +290,11 @@ def main() -> None:
         ):
             continue
 
-        built = build_result_for_race(race)
+        try:
+            built = build_result_for_race(race)
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            print("RESULT VALIDATION FAILED:", rid, repr(exc))
+            built = None
         if built is None:
             waiting += 1
             continue
@@ -244,8 +314,9 @@ def main() -> None:
                 str(r.get("raceID") or ""),
             ),
         )
-        write_json(RESULTDATA_PATH, partial)
         write_json(day_path, partial)
+        if publish_root:
+            write_json(RESULTDATA_PATH, partial)
         print("COMPLETED_RESULT_PERSISTED:", rid, "total:", len(partial), flush=True)
 
     output = list(by_race.values())
@@ -262,11 +333,12 @@ def main() -> None:
         print("No completed results yet; leave ResultData unchanged.")
         return
 
-    write_json(RESULTDATA_PATH, output)
     write_json(day_path, output)
+    if publish_root:
+        write_json(RESULTDATA_PATH, output)
 
     print("target:", TARGET_DATE8)
-    print("prediction races:", len(predictions))
+    print("scheduled result races:", len(schedule))
     print("eligible after delay:", eligible)
     print("published result races:", len(output))
     print("new/refreshed this run:", added_or_refreshed)
