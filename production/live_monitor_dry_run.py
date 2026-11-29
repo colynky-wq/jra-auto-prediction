@@ -246,12 +246,21 @@ def fetch_win_odds(race_id: str) -> tuple[pd.DataFrame, dict]:
         r = SESSION.get(
             url,
             params={"race_id": race_id, "type": 1, "action": "init", "compress": 0},
-            headers={**HEADERS, "Referer": referer},
+            # Request normal HTTP cache revalidation; never change or
+            # synthesize the provider's official_datetime.
+            headers={**HEADERS, "Referer": referer,
+                     "Cache-Control": "no-cache, max-age=0", "Pragma": "no-cache"},
             timeout=30,
         )
     except requests.exceptions.RequestException as exc:
         raise WinOddsFetchError("upstream win odds HTTP transport failure") from exc
     print("odds HTTP:", r.status_code, "bytes:", len(r.content), "race:", race_id)
+    # These headers are diagnostic only. Freshness is still determined
+    # solely by the provider's official_datetime, not HTTP Date or Age.
+    print("NETKEIBA_ODDS_CACHE", race_id, {
+        name: r.headers.get(name) for name in ("Age", "Date", "Cache-Control", "X-Cache")
+        if r.headers.get(name) is not None
+    })
     if r.status_code != 200:
         raise WinOddsFetchError(f"odds HTTP {r.status_code}")
 
@@ -259,6 +268,8 @@ def fetch_win_odds(race_id: str) -> tuple[pd.DataFrame, dict]:
         payload = r.json()
     except (ValueError, requests.exceptions.RequestException) as exc:
         raise WinOddsFetchError("upstream win odds invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise WinOddsFetchError("upstream win odds invalid JSON object")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     odds_root = data.get("odds") if isinstance(data.get("odds"), dict) else {}
     win = odds_root.get("1") if isinstance(odds_root.get("1"), dict) else {}

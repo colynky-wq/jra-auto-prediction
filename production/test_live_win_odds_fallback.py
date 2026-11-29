@@ -102,5 +102,34 @@ class LiveWinOddsFallbackTest(unittest.TestCase):
         self.session.post.assert_not_called()
 
 
+class NetkeibaCacheRevalidationTest(unittest.TestCase):
+    def test_existing_api_is_revalidated_and_source_time_remains_authoritative(self):
+        source = RECEIVED - timedelta(minutes=53)
+        payload = {"data": {"official_datetime": source.isoformat(),
+                            "odds": {"1": {"1": [3.5], "2": [17.2]}}}}
+        with patch.dict(os.environ, {"KEIBAAI_ODDS_SOURCE": "netkeiba_api"}), \
+             patch.object(live.base.SESSION, "get") as get, \
+             patch.object(live.base, "now_jst", return_value=RECEIVED):
+            response = get.return_value
+            response.status_code = 200
+            response.content = b"{}"
+            response.headers = {"Age": "10", "Date": RECEIVED.isoformat(), "X-Cache": "HIT"}
+            response.json.return_value = payload
+            odds, raw = live.base.fetch_win_odds(RACE)
+            self.assertEqual(len(odds), 2)
+            self.assertEqual(raw["data"]["official_datetime"], source.isoformat())
+            args, kwargs = get.call_args
+            self.assertEqual(args[0], "https://race.netkeiba.com/api/api_get_jra_odds.html")
+            self.assertEqual(kwargs["params"], {"race_id": RACE, "type": 1, "action": "init", "compress": 0})
+            self.assertEqual(kwargs["headers"]["Cache-Control"], "no-cache, max-age=0")
+            self.assertEqual(kwargs["headers"]["Pragma"], "no-cache")
+            with self.assertRaisesRegex(WinOddsFreshnessError, "stale_over_30m"):
+                live._read_fresh_win_odds(lambda: live.base.fetch_win_odds(RACE))
+            payload["data"]["official_datetime"] = (RECEIVED - timedelta(minutes=5)).isoformat()
+            observation = live._read_fresh_win_odds(lambda: live.base.fetch_win_odds(RACE))
+            self.assertEqual(observation[2]["sourceProvider"], "netkeiba_api")
+            self.assertEqual(observation[2]["sourceAgeSecondsAtReceipt"], 300)
+
+
 if __name__ == "__main__":
     unittest.main()
