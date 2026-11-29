@@ -11,6 +11,8 @@ on:
       - 'production/build_bet_research_data.py'
       - 'production/test_bet_research_data.py'
       - 'production/build_result_data_live.py'
+      - 'production/result_publication_outbox.py'
+      - 'production/test_result_publication_outbox.py'
       - 'production/test_independent_result_collection.py'
       - 'production/result_detail_enrichment.py'
       - 'production/test_result_detail_enrichment.py'
@@ -42,6 +44,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   # Allow the corrected result publisher to run without waiting for an old
@@ -99,6 +102,7 @@ jobs:
           python -m py_compile production/same_day_shadow_portfolio_review.py
           python production/test_aligned_portfolio_review.py
           python production/test_independent_result_collection.py -v
+          python production/test_result_publication_outbox.py -v
           python production/test_bet_research_data.py
           python production/test_all_bet_recommendation_shadow.py
           python -m pytest -q \
@@ -142,6 +146,22 @@ jobs:
           fi
           echo "target_date=$target_date" >> "$GITHUB_OUTPUT"
 
+      - name: Restore pending result receipts from previous same-date session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT_DAY: ${{ steps.runtime.outputs.target_date }}
+          OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUTBOX"
+          name="keibaai-result-outbox-$RESULT_DAY"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [ -n "$previous" ] && [ "$previous" != "$GITHUB_RUN_ID" ]; then
+            gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$OUTBOX"
+            echo "Restored result receipts from run $previous; checksums will be verified on publish."
+          fi
+
       - name: Continuously publish results and validation
         env:
           KEIBAAI_RESULT_DATE: ${{ steps.runtime.outputs.target_date }}
@@ -150,6 +170,7 @@ jobs:
           KEIBAAI_RESULT_DELAY_MINUTES: '5'
           KEIBAAI_RESULT_POLL_SECONDS: '60'
           KEIBAAI_RESULT_MAX_MINUTES: ${{ steps.runtime.outputs.minutes }}
+          KEIBAAI_RESULT_OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
           PYTHONDONTWRITEBYTECODE: '1'
         shell: bash
         run: |
@@ -170,41 +191,28 @@ jobs:
               git clean -fd -- reports AlignedPortfolioReview.json AlignedPortfolioReview.md ResultData.json PerformanceData.json BetResearchData.json PortfolioResearchData.json AllBetRecommendationData.json SameDayTrackBiasShadow.json SameDayShadowEvaluation.json SameDayShadowPortfolioReview.json >/dev/null 2>&1 || true
 
               cycle_failed=0
-              python -u production/build_result_data_live.py || cycle_failed=1
-
-              # Publish independently completed results BEFORE optional research.
-              # A slow/failed downstream job must never hold confirmed results.
-              result_day="${KEIBAAI_RESULT_DATE:-$(TZ=Asia/Tokyo date +%Y%m%d)}"
-              day_result="reports/$result_day/ResultData.json"
-              if [ -f "$day_result" ] && [ -n "$(git status --porcelain -- ResultData.json "$day_result")" ]; then
-                git add -- ResultData.json "$day_result"
-                git commit -m "Publish KeibaAI completed results before downstream research"
-                results_published=0
-                for publish_attempt in 1 2 3 4 5; do
-                  if ! git fetch --no-tags origin main; then
-                    echo "::warning::Result publish fetch retry $publish_attempt"
-                    sleep 2
-                    continue
-                  fi
-                  if ! git rebase origin/main; then
-                    echo '::warning::Result publish rebase conflict; defer to next cycle.'
-                    git rebase --abort || true
-                    break
-                  fi
-                  if git push origin HEAD:main; then
-                    results_published=1
-                    echo "COMPLETED_RESULTS_PUBLISHED: $result_day"
-                    break
-                  fi
-                  echo "::warning::Result publish push retry $publish_attempt"
-                  sleep 2
-                done
-                if [ "$results_published" -ne 1 ]; then
-                  echo '::error::Completed results were saved locally but not published; retry next cycle.'
-                  cycle_failed=1
-                fi
-              elif [ ! -f "$day_result" ]; then
-                echo "::warning::RESULT_DATA_NOT_YET_AVAILABLE for $result_day; see JRA result-fetch diagnostics."
+              result_day="$KEIBAAI_RESULT_DATE"
+              # Recover previously staged bytes without refetching a result.
+              python production/result_publication_outbox.py --date "$result_day" --outbox "$KEIBAAI_RESULT_OUTBOX" --attempts 1 || true
+              if git fetch --no-tags origin main; then
+                git reset --hard origin/main
+              else
+                cycle_failed=1
+              fi
+              if [ "$cycle_failed" -eq 0 ]; then
+                python -u production/build_result_data_live.py || cycle_failed=1
+              fi
+              # Publish receipts before any optional projection. The durable
+              # folder is outside the checkout, so resets cannot erase it.
+              if ! python production/result_publication_outbox.py --date "$result_day" --outbox "$KEIBAAI_RESULT_OUTBOX"; then
+                echo '::error::RESULT_PUBLICATION_PENDING; receipts retained for retry.'
+                cycle_failed=1
+              fi
+              if git fetch --no-tags origin main; then
+                git reset --hard origin/main
+                git clean -fd -- reports >/dev/null
+              else
+                cycle_failed=1
               fi
 
               if [ "$cycle_failed" -eq 0 ]; then python production/same_day_shadow_runtime.py || cycle_failed=1; fi
@@ -222,32 +230,19 @@ jobs:
                   python production/jra_wide_pilot.py --date "$pilot_day" || echo '::warning::JRA Wide research settlement failed.'
                 fi
               fi
-              python production/evaluate_triple_forward.py || echo '::warning::Triple research evaluation failed for this cycle.'
-              python production/evaluate_all_bet_forward.py || echo '::warning::All-bet research evaluation failed for this cycle.'
-              python production/build_bet_research_data.py || echo '::warning::Bet research display build failed for this cycle.'
-              if [ -f BetResearchData.json ]; then python production/portfolio_shadow.py || echo '::warning::Portfolio research build failed for this cycle.'; fi
-              python production/aligned_portfolio_review.py || echo '::warning::Aligned input acceptance/review failed; do not enable beta.'
-              if [ -f RaceData.json ]; then python production/all_bet_recommendation_shadow.py || echo '::warning::All-bet recommendation build failed for this cycle.'; fi
+              if [ "$cycle_failed" -eq 0 ]; then
+                python production/evaluate_triple_forward.py || echo '::warning::Triple research evaluation failed for this cycle.'
+                python production/evaluate_all_bet_forward.py || echo '::warning::All-bet research evaluation failed for this cycle.'
+                python production/build_bet_research_data.py || echo '::warning::Bet research display build failed for this cycle.'
+                if [ -f BetResearchData.json ]; then python production/portfolio_shadow.py || echo '::warning::Portfolio research build failed for this cycle.'; fi
+                if [ -f RaceData.json ]; then python production/all_bet_recommendation_shadow.py || echo '::warning::All-bet recommendation build failed for this cycle.'; fi
+              fi
 
               if [ "$cycle_failed" -ne 0 ]; then
-                echo '::warning::Downstream result/validation build failed; publish completed result receipts independently and retry validation next cycle.'
-                # ResultData is an independently validated, completed-result snapshot.
-                # Do not publish partially regenerated research/validation products.
-                result_day="${KEIBAAI_RESULT_DATE:-$(TZ=Asia/Tokyo date +%Y%m%d)}"
-                if [ -n "$(git status --porcelain -- ResultData.json "reports/$result_day/ResultData.json")" ]; then
-                  git add -- ResultData.json
-                  if [ -f "reports/$result_day/ResultData.json" ]; then
-                    git add -- "reports/$result_day/ResultData.json"
-                  fi
-                  git commit -m "Publish independently completed KeibaAI results" || true
-                  if ! git push origin HEAD:main; then
-                    echo '::warning::Result publish raced with main; retry next cycle without changing frozen predictions.'
-                  fi
-                fi
+                echo '::warning::Result or downstream processing failed; staged receipts remain outside checkout.'
               elif [ -z "$(git status --porcelain -- AlignedPortfolioReview.json AlignedPortfolioReview.md ResultData.json PerformanceData.json BetResearchData.json PortfolioResearchData.json AllBetRecommendationData.json SameDayTrackBiasShadow.json SameDayShadowEvaluation.json SameDayShadowPortfolioReview.json reports)" ]; then
                 echo 'No result/performance/validation changes to publish.'
               else
-                if [ -f AlignedPortfolioReview.json ]; then git add AlignedPortfolioReview.json AlignedPortfolioReview.md; fi
                 git add ResultData.json PerformanceData.json SameDayTrackBiasShadow.json SameDayShadowEvaluation.json SameDayShadowPortfolioReview.json reports
                 if [ -f BetResearchData.json ]; then git add BetResearchData.json; fi
                 if [ -f PortfolioResearchData.json ]; then git add PortfolioResearchData.json; fi
@@ -277,3 +272,19 @@ jobs:
             if [ "$remaining" -lt "$sleep_for" ]; then sleep_for="$remaining"; fi
             sleep "$sleep_for"
           done
+
+          # A green job must not hide an unresolved result publication.
+          if ! python production/result_publication_outbox.py --date "$KEIBAAI_RESULT_DATE" --outbox "$KEIBAAI_RESULT_OUTBOX"; then
+            echo '::error::Unpublished result receipts remain; see recovery artifact.'
+            exit 1
+          fi
+
+      - name: Preserve unpublished result receipts
+        if: always() && steps.runtime.outputs.target_date != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-result-outbox-${{ steps.runtime.outputs.target_date }}
+          path: ${{ runner.temp }}/keibaai-result-outbox/
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true

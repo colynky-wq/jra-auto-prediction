@@ -299,6 +299,12 @@ def main() -> None:
             waiting += 1
             continue
 
+        # Persist each receipt outside the checkout before any later work.
+        # A failed git push/reset or cancelled downstream research cannot erase it.
+        outbox = os.environ.get("KEIBAAI_RESULT_OUTBOX")
+        if outbox:
+            from result_publication_outbox import stage
+            stage(outbox, built)
         by_race[rid] = built
         added_or_refreshed += 1
 

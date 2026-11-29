@@ -53,6 +53,16 @@ class IndependentResultTests(unittest.TestCase):
         self.assertFalse(self.predictions.exists())
         self.table.assert_called_once_with(RID)
 
+    def test_receipt_is_staged_outside_checkout_before_archive_write(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch.dict(live.os.environ, {"KEIBAAI_RESULT_OUTBOX": str(folder)}):
+            with patch.object(live, "write_json", side_effect=OSError("checkout write failed")):
+                with self.assertRaises(OSError):
+                    live.main()
+        pending = list((folder / DATE).glob("*.json"))
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(json.loads(pending[0].read_text())["raceID"], RID)
+
     def test_prediction_subset_does_not_filter_official_field(self):
         self.predictions.write_text(json.dumps([{"raceDate": DAY, "raceID": RID,
                                                 "horses": [{"number": 1}]}]))
