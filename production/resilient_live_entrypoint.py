@@ -19,6 +19,7 @@ from live_capture_policy import (
     classify_capture_timing,
     validate_capture_windows,
     missed_capture_reason,
+    formal_window_loss_reason,
 )
 
 
@@ -92,6 +93,7 @@ def resilient_main() -> None:
     worker_ready = base.now_jst()
     print('LIVE_WORKER_READY', worker_ready.isoformat())
     missed: set[str] = set()
+    formal_window_losses: set[str] = set()
     attempts: dict[str, int] = {}
     last_error: dict[str, str] = {}
 
@@ -106,6 +108,24 @@ def resilient_main() -> None:
                 continue
             post = base.race_post_datetime(base.TARGET_DATE8, race["start_time"])
             remaining = (post - now).total_seconds() / 60.0
+            # Observe the formal deadline independently of the recovery deadline.
+            # Otherwise a successful late recovery hides the reason T-10 was lost.
+            if rid not in formal_window_losses:
+                formal_loss = formal_window_loss_reason(
+                    remaining_minutes=remaining, formal_late=base.WINDOW_LATE_MINUTES,
+                    worker_ready=worker_ready, post=post,
+                    attempts=attempts.get(rid, 0), last_error=last_error.get(rid),
+                )
+                if formal_loss is not None:
+                    formal_window_losses.add(rid)
+                    print("FORMAL_WINDOW_LOST", rid, f"remaining={remaining:.2f}m",
+                          "attempts=", attempts.get(rid, 0), "reason=", formal_loss)
+                    if os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}:
+                        try:
+                            from pace_recording_events import record_event
+                            record_event(rid, base.TARGET_DATE8, "formal_window_lost", formal_loss)
+                        except Exception:
+                            pass
             timing = classify_capture_timing(
                 remaining,
                 formal_early=base.WINDOW_EARLY_MINUTES,

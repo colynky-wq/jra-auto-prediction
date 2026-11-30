@@ -11,6 +11,7 @@ from live_capture_policy import (
     RECOVERY_TIMING_MARKER,
     classify_capture_timing,
     missed_capture_reason,
+    formal_window_loss_reason,
 )
 from live_recording_resume import published_race_ids
 
@@ -51,6 +52,25 @@ class LiveCapturePolicyTests(unittest.TestCase):
             worker_ready=post - timedelta(minutes=5), post=post,
             recovery_late=5, attempts=0, last_error=None),
             "capture_window_elapsed_without_attempt")
+
+    def test_formal_window_loss_is_diagnosed_before_late_recovery(self):
+        post = datetime.fromisoformat("2026-11-30T13:15:00+09:00")
+
+        def reason(remaining, ready_minutes, attempts=0, last_error=None):
+            return formal_window_loss_reason(
+                remaining_minutes=remaining, formal_late=8.0,
+                worker_ready=post - timedelta(minutes=ready_minutes),
+                post=post, attempts=attempts, last_error=last_error,
+            )
+
+        self.assertIsNone(reason(12, 30))
+        self.assertIsNone(reason(8, 30))
+        self.assertEqual(reason(7.99, 7.99), "startup_after_capture_deadline")
+        self.assertEqual(reason(7.99, 30), "capture_window_elapsed_without_attempt")
+        self.assertEqual(reason(7.99, 8), "capture_window_elapsed_without_attempt")
+        self.assertEqual(reason(7.99, 30, 2, "stale odds"),
+                         "capture_attempt_failed: stale odds")
+        self.assertEqual(self.classify(7.99), RECOVERY_TIMING_MARKER)
 
     @staticmethod
     def race(timing: str) -> dict:
