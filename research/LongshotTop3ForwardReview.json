@@ -2,75 +2,79 @@
   "schemaVersion": 1,
   "version": "longshot-top3-forward-review-v1",
   "status": "insufficient_first_frozen_evidence",
-  "sourceAuditGeneratedAtJST": "2026-11-29T16:16:22+09:00",
+  "sourceAuditGeneratedAtJST": "2026-11-30T14:52:23+09:00",
   "modelVersion": "longshot-top3-market-residual-v1-20261123",
   "modelSha256": "351742deae1fbe3f7a434fdff3d2357bc0044cc8777c01fb93b2b3e068280416",
   "cohortActivationDate": "2026-11-23",
   "longshotDefinition": "popularity >= 6 AND win odds >= 10.0",
-  "qualityIssuesInStrictAudit": 70,
+  "qualityIssuesInStrictAudit": 69,
   "counts": {
-    "firstFrozenShadowRaces": 22,
-    "eligibleAlignedFormalRacesAfterActivation": 22,
+    "firstFrozenShadowRaces": 31,
+    "eligibleAlignedFormalRacesAfterActivation": 31,
     "missingShadowRaces": 0,
     "candidateCaptureCoveragePct": 100.0,
-    "matchedScorableRaces": 22,
-    "matchedUnderdogHorseRows": 216,
-    "matchedUnderdogTop3Rows": 15,
-    "unmatchedOrExcludedShadows": 0,
+    "matchedScorableRaces": 29,
+    "matchedUnderdogHorseRows": 284,
+    "matchedUnderdogTop3Rows": 21,
+    "unmatchedOrExcludedShadows": 2,
     "noQualifyingLongshots": 0,
     "unscorablePodium": 0
   },
   "missingShadowRaceIDs": [],
   "top3BrierEqualRace": {
-    "formalAI": 0.06343457730788214,
-    "T10Market": 0.06312238069588708,
-    "longshotCandidate": 0.06385055911485633
+    "formalAI": 0.06505380378597433,
+    "T10Market": 0.06463899095141225,
+    "longshotCandidate": 0.06514101697561425
   },
   "pairedRaceCandidateMinusMarket": {
-    "pairedRaces": 22,
-    "meanBrierDelta": 0.00072818,
-    "betterRaces": 9,
-    "worseRaces": 13,
+    "pairedRaces": 29,
+    "meanBrierDelta": 0.00050203,
+    "betterRaces": 11,
+    "worseRaces": 18,
     "bootstrap95Pct": null
   },
   "pairedRaceCandidateMinusFormalAI": {
-    "pairedRaces": 22,
-    "meanBrierDelta": 0.00041598,
-    "betterRaces": 9,
-    "worseRaces": 13,
+    "pairedRaces": 29,
+    "meanBrierDelta": 8.721e-05,
+    "betterRaces": 15,
+    "worseRaces": 14,
     "bootstrap95Pct": null
   },
   "topRankedLongshotTop3Hits": {
-    "formalAI": 3,
-    "T10Market": 3,
-    "longshotCandidate": 3
+    "formalAI": 4,
+    "T10Market": 5,
+    "longshotCandidate": 5
   },
-  "raceCountAtLeastOneLongshotInTop3": 13,
+  "raceCountAtLeastOneLongshotInTop3": 18,
   "top3OutcomesByOdds": {
     "10-29.9": {
-      "n": 92,
-      "hits": 13
+      "n": 107,
+      "hits": 16
     },
     "30+": {
-      "n": 124,
-      "hits": 2
+      "n": 177,
+      "hits": 5
     }
   },
   "positiveFeatureAssociationsAmongActualLongshotTop3": [
     {
       "feature": "同芝ダ回数c",
-      "count": 13
-    },
-    {
-      "feature": "同芝ダ平均",
-      "count": 9
+      "count": 16
     },
     {
       "feature": "前走着順率f",
-      "count": 7
+      "count": 12
+    },
+    {
+      "feature": "同芝ダ平均",
+      "count": 10
     },
     {
       "feature": "年齢",
+      "count": 6
+    },
+    {
+      "feature": "前走秒差f",
       "count": 3
     },
     {
@@ -78,11 +82,11 @@
       "count": 2
     },
     {
-      "feature": "前走秒差f",
+      "feature": "log間隔",
       "count": 2
     },
     {
-      "feature": "log間隔",
+      "feature": "馬体重f",
       "count": 2
     },
     {
@@ -90,19 +94,15 @@
       "count": 2
     },
     {
+      "feature": "平均着順",
+      "count": 2
+    },
+    {
+      "feature": "点数差",
+      "count": 2
+    },
+    {
       "feature": "前走人気f",
-      "count": 1
-    },
-    {
-      "feature": "同距離帯平均",
-      "count": 1
-    },
-    {
-      "feature": "出走数c",
-      "count": 1
-    },
-    {
-      "feature": "馬体重f",
       "count": 1
     }
   ],
