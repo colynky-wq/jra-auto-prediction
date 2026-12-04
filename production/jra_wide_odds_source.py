@@ -17,6 +17,7 @@ import requests
 
 from jra_entry_source import (
     ACCESS_D, HEADERS, JRAEntryAccessRestricted, _race_id_from_url, discover_entry_url,
+    decode_jra_entry_html,
 )
 from jra_win_odds_source import (
     ACCESS_O, ACTION_PATTERN, INTERIM_LABEL, ODDS_NUMBER, TOKEN,
@@ -32,7 +33,7 @@ class JRAWideOddsError(ValueError):
 def checked_page(response, step):
     _require_http_ok(response, step)
     try:
-        html = response.content.decode(response.apparent_encoding or "cp932")
+        html = decode_jra_entry_html(response.content)
     except (LookupError, UnicodeError) as exc:
         raise JRAWideOddsError("JRA page encoding not recognized") from exc
     if any(msg in html for msg in ("アクセスが集中", "ご指定のページに接続できません")):
