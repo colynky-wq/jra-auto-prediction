@@ -14,10 +14,13 @@ jobs:
         run: python3 research/odds_freshness_retry_offline.py --output "$RUNNER_TEMP/freshness-retry.json"
       - name: Compare paired official and netkeiba win odds
         run: python3 research/paired_win_odds_research.py --output "$RUNNER_TEMP/paired-win-odds.json"
+      - name: Verify and compare archived wide and trio quotes
+        run: python3 research/paired_wide_trio_odds_research.py --output "$RUNNER_TEMP/paired-wide-trio.json"
       - uses: actions/upload-artifact@v4
         with:
           name: freshness-retry-offline
           path: |
             ${{ runner.temp }}/freshness-retry.json
             ${{ runner.temp }}/paired-win-odds.json
+            ${{ runner.temp }}/paired-wide-trio.json
           retention-days: 14
