@@ -126,8 +126,13 @@ def _try_jra_win_odds(race):
 def _select_live_win_odds(race):
     try:
         observation = _read_fresh_win_odds(lambda: base.fetch_win_odds(race["race_id"]))
-    except WinOddsFreshnessError as exc:
-        if str(exc) == "win_odds_source_stale_over_30m":
+    except (WinOddsFreshnessError, WinOddsFetchError) as exc:
+        # Transport/HTTP failures are distinct from stale origin timestamps.
+        # Try the independent official source only through the existing
+        # live-window, single-attempt and restriction guards. Never retry
+        # netkeiba here or accept an unverified official observation.
+        if (isinstance(exc, WinOddsFetchError)
+                or str(exc) == "win_odds_source_stale_over_30m"):
             fallback = _try_jra_win_odds(race)
             if fallback is not None:
                 return fallback

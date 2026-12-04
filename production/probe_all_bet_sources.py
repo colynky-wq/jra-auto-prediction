@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 from triple_forward import JST,request_bytes
 from all_bet_forward import parse_table,payout_map
 from all_bet_baseline import probabilities
-from win5_research import official_targets
+from win5_research import official_target_schedule
 from win5_payouts import payout_document
 
 
@@ -45,14 +45,15 @@ def main():
     for offset in range(14):
         day=(datetime.now(JST)+timedelta(days=offset)).date().isoformat()
         try:
-            target=official_targets(raw,day)
+            target=official_target_schedule(raw,day)
         except ValueError:
             continue
         if target:
             confirmed.append(target)
     assert confirmed,'no upcoming official WIN5 target parsed; source/date coverage needs inspection'
     for target in confirmed[:2]:
-        print('WIN5_OFFICIAL_PARSE_OK',json.dumps(target,ensure_ascii=False))
+        print('WIN5_OFFICIAL_DEADLINE_UNPUBLISHED' if target['deadlineJST'] is None else 'WIN5_OFFICIAL_PARSE_OK',
+              json.dumps(target,ensure_ascii=False))
     raw=request_bytes('https://race.netkeiba.com/top/win5.html?date=20261012')
     archive=BeautifulSoup(raw,'html.parser')
     for node in archive.find_all(string=lambda s:s and s.strip() in {'払戻金','的中票数'}):

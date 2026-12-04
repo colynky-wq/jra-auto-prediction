@@ -175,6 +175,24 @@ class Outbox:
                 validate_capture(decode_json(remote), self.day)
                 return remote
             return data
+        if (path in {f'reports/{self.date8}/JRATrioPilotAttempt.json',
+                     f'reports/{self.date8}/JRATrioPilotOutcome.json'}
+                or path.startswith(f'reports/{self.date8}/jra_trio_research/')):
+            from formal_portfolio_capture import digest
+            for raw in [data] + ([remote] if remote is not None else []):
+                record = decode_json(raw)
+                if record.get('recordFingerprint') != digest({k:v for k,v in record.items() if k != 'recordFingerprint'}):
+                    raise PublishError('JRA trio research fingerprint mismatch')
+                if '/jra_trio_research/' in path:
+                    snap = record['snapshot']
+                    if (record.get('version') != 'jra-trio-research-v1'
+                            or snap.get('researchOnly') is not True or snap.get('status') != 'verified_interim'
+                            or snap.get('raceDate') != self.day or snap.get('raceID') != Path(path).stem):
+                        raise PublishError('invalid JRA trio research archive identity')
+                elif (record.get('version') != 'jra-trio-pilot-v1'
+                      or record.get('researchOnly') is not True or record.get('raceDate') != self.day):
+                    raise PublishError('invalid JRA trio pilot identity')
+            return remote if remote is not None else data
         if path == 'RaceSimulatorRecordingStatus.json':
             from collections import Counter
             local=json.loads(data)

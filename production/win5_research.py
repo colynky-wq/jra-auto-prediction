@@ -19,8 +19,8 @@ OFFICIAL = 'https://www.jra.go.jp/kouza/win5/info/racelist.html'
 VENUES = {'01':'札幌','02':'函館','03':'福島','04':'新潟','05':'東京','06':'中山','07':'中京','08':'京都','09':'阪神','10':'小倉'}
 
 
-def official_targets(raw,day):
-    """Require the current official table's year, row, five legs and deadline."""
+def official_target_schedule(raw,day):
+    """Parse dated official legs; an empty deadline remains explicitly unknown."""
     soup = BeautifulSoup(raw,'html.parser')
     headings = ' '.join(h.get_text(' ',strip=True) for h in soup.select('h1,h2'))
     limit = re.search(r'(\d{4})年\s*(\d+)月\s*(\d+)日.*まで',headings)
@@ -28,7 +28,7 @@ def official_targets(raw,day):
         raise ValueError('official WIN5 table coverage unavailable')
     end = datetime(int(limit[1]),int(limit[2]),int(limit[3])).date()
     date = datetime.strptime(day,'%Y-%m-%d').date()
-    if date.year != end.year or date > end:
+    if date > end:
         raise ValueError('official WIN5 table does not cover requested date')
     dates, matched = [],[]
     for row in soup.select('tr'):
@@ -38,11 +38,15 @@ def official_targets(raw,day):
         match = re.match(r'(\d+)月\s*(\d+)日',cells[0].get_text(strip=True))
         if not match:
             continue
-        rowday = datetime(end.year,int(match[1]),int(match[2])).date()
+        month, dom = int(match[1]), int(match[2])
+        year = end.year - int(month > end.month)
+        rowday = datetime(year,month,dom).date()
+        if rowday > end:
+            raise ValueError('official WIN5 row after coverage end')
         dates.append(rowday)
         if rowday == date:
             matched.append(cells)
-    if not dates or not min(dates) <= date <= max(dates) or len(matched) > 1:
+    if not dates or dates != sorted(set(dates)) or not min(dates) <= date <= max(dates) or len(matched) > 1:
         raise ValueError('official WIN5 date range/row ambiguous')
     if not matched:
         return None
@@ -56,11 +60,21 @@ def official_targets(raw,day):
         legs.append({'venue':m[1],'raceNumber':int(m[2])})
     if len({(r['venue'],r['raceNumber']) for r in legs}) != 5:
         raise ValueError('duplicate official WIN5 leg')
-    deadline = re.search(r'(\d{1,2})時\s*(\d{1,2})分',cells[1].get_text(' ',strip=True))
-    if not deadline:
-        raise ValueError('published common WIN5 deadline unavailable')
-    return {'raceDate':day,'legs':legs,'deadlineJST':stamp(day+f'T{int(deadline[1]):02}:{int(deadline[2]):02}').isoformat(),
+    deadline_text = cells[1].get_text(' ',strip=True)
+    deadline = re.fullmatch(r'(\d{1,2})時\s*(\d{1,2})分',deadline_text)
+    if deadline_text and not deadline:
+        raise ValueError('malformed published WIN5 deadline')
+    return {'raceDate':day,'legs':legs,
+            'deadlineJST':stamp(day+f'T{int(deadline[1]):02}:{int(deadline[2]):02}').isoformat() if deadline else None,
             'officialSourceURL':OFFICIAL,'officialSourceFingerprint':hashlib.sha256(raw).hexdigest()}
+
+
+def official_targets(raw,day):
+    """Strict capture interface: a listed race without a deadline is not eligible."""
+    target = official_target_schedule(raw,day)
+    if target is not None and target['deadlineJST'] is None:
+        raise ValueError('published common WIN5 deadline unavailable')
+    return target
 
 
 def resolve_plan(targets,schedule):
@@ -106,7 +120,12 @@ def validate(record):
             or any(not isinstance(v,str) or not re.fullmatch('[a-f0-9]{64}',v) for v in record['implementationHashes'].values())):
         raise ValueError('fixed implementation evidence unavailable')
     for file in (Path(model.__file__),Path(__file__)):
-        if record['implementationHashes'][file.name] != hashlib.sha256(file.read_bytes()).hexdigest():
+        accepted = {hashlib.sha256(file.read_bytes()).hexdigest()}
+        if file.name == 'win5_research.py':
+            prior = file.parent/'frozen/win5_research_pre_20261204.py.txt'
+            if prior.is_file():
+                accepted.add(hashlib.sha256(prior.read_bytes()).hexdigest())
+        if record['implementationHashes'][file.name] not in accepted:
             raise ValueError('frozen WIN5 comparison implementation unavailable')
     for schedule,leg in zip(plan['schedule'],record['predictions']):
         race = leg['prediction']; model.race_key(race)
@@ -222,7 +241,7 @@ def build_validation(root,clock=lambda:datetime.now(JST),fetch=request_bytes):
             if journal['raceDate'].replace('-','') != path.parent.name:
                 raise ValueError('WIN5 journal date mismatch')
             sessions.append(journal)
-            if journal['status'] in {'failed','checking','awaiting_capture','common_deadline_missed'}:
+            if journal['status'] in {'failed','checking','awaiting_capture','common_deadline_missed','deadline_unpublished'}:
                 counts['failedSessions'] += 1
             if journal.get('hasTarget') and not (path.parent/'win5_v1/session.json').exists():
                 counts['missingRecords'] += 1
@@ -249,18 +268,24 @@ def main():
     try:
         raw = request_bytes(OFFICIAL)
         journal['officialSourceFingerprint'] = hashlib.sha256(raw).hexdigest()
-        targets = official_targets(raw,day)
+        targets = official_target_schedule(raw,day)
         journal['hasTarget'] = targets is not None
+        eligible = targets is not None and targets['deadlineJST'] is not None
+        if targets is not None:
+            journal['deadlineJST'] = targets['deadlineJST']
+            journal['officialLegs'] = targets['legs']
         if '--check' in __import__('sys').argv:
             output = os.environ.get('GITHUB_OUTPUT')
             if output:
                 with open(output,'a') as stream:
-                    stream.write(f'has_target={str(targets is not None).lower()}\n')
+                    stream.write(f'has_target={str(eligible).lower()}\n')
                     stream.write(f'target_date={date8}\n')
-            journal['status'] = 'awaiting_capture' if targets else 'no_official_win5_target'
+            journal['status'] = ('awaiting_capture' if eligible else 'deadline_unpublished' if targets else 'no_official_win5_target')
             return
         if targets is None:
             journal['status'] = 'no_official_win5_target'; return
+        if not eligible:
+            journal['status'] = 'deadline_unpublished'; return
         journal['deadlineJST'] = targets['deadlineJST']
         if now >= stamp(targets['deadlineJST']):
             journal['status'] = 'common_deadline_missed'; return

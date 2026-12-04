@@ -279,6 +279,7 @@ jobs:
           KEIBAAI_CAPTURE_WIDE_ODDS: 'true'
           # First eligible race on the next official race day only.
           KEIBAAI_JRA_WIDE_PILOT_DATE: '20261205'
+          KEIBAAI_JRA_TRIO_PILOT_DATE: '20261205'
           KEIBAAI_CAPTURE_PRERACE: 'true'
           KEIBAAI_REFRESH_SIGNALS: 'true'
           KEIBAAI_OUTBOX: ${{ runner.temp }}/keibaai-live-outbox
@@ -287,6 +288,11 @@ jobs:
           set -euo pipefail
           date8='${{ needs.race_day.outputs.target_date }}'
           python production/live_bundle_publisher.py --date "$date8" --outbox "$KEIBAAI_OUTBOX" --poll-seconds 10 -- python -u production/resilient_live_entrypoint.py
+
+      - name: Inspect saved odds freshness independently (research only)
+        if: always() && github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime_final.outputs.active == 'true'
+        continue-on-error: true
+        run: python production/odds_freshness_research.py --date "${{ needs.race_day.outputs.target_date }}" --summary-only
 
       - name: Preserve live outbox for recovery
         if: always() && github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime_final.outputs.active == 'true'

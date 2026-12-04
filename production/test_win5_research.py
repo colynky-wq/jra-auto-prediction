@@ -60,6 +60,45 @@ class WIN5Tests(unittest.TestCase):
         with self.assertRaises(ValueError):w.resolve_plan(w.official_targets(official(),DAY),bad)
         with self.assertRaises(ValueError):w.resolve_plan(w.official_targets(official(),DAY),schedule()[1:])
 
+    def test_cross_year_and_unpublished_deadline(self):
+        raw = ('<h2>2027年1月24日（日曜）までのWIN5対象レース</h2><table>'
+               '<tr><td>12月5日（土曜）</td><td></td><td>阪神10R</td><td>中山10R</td>'
+               '<td>中京11R</td><td>阪神11R</td><td>中山11R</td></tr>'
+               '<tr><td>1月4日（月曜）</td><td>14時45分</td><td>中山9R</td><td>京都10R</td>'
+               '<td>中山10R</td><td>京都11R</td><td>中山11R</td></tr></table>').encode()
+        target = w.official_target_schedule(raw,'2026-12-05')
+        self.assertEqual(target['raceDate'],'2026-12-05')
+        self.assertIsNone(target['deadlineJST'])
+        self.assertEqual(len(target['legs']),5)
+        with self.assertRaises(ValueError):
+            w.official_targets(raw,'2026-12-05')
+        self.assertEqual(w.official_targets(raw,'2027-01-04')['deadlineJST'],'2027-01-04T14:45:00+09:00')
+        self.assertIsNone(w.official_target_schedule(raw,'2026-12-06'))
+        with self.assertRaises(ValueError):
+            w.official_target_schedule(raw,'2027-12-05')
+
+    def test_prior_implementation_hash_and_unpublished_journal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record=json.loads(self.save(tmp).read_text())
+            prior=Path(w.__file__).parent/'frozen/win5_research_pre_20261204.py.txt'
+            record['implementationHashes']['win5_research.py']=hashlib.sha256(prior.read_bytes()).hexdigest()
+            record.pop('recordFingerprint')
+            record['recordFingerprint']=w.digest(record)
+            self.assertEqual(w.validate(record)['status'],'ready')
+            record['implementationHashes']['win5_research.py']='0'*64
+            record.pop('recordFingerprint')
+            record['recordFingerprint']=w.digest(record)
+            with self.assertRaises(ValueError):
+                w.validate(record)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'reports/20261017/win5_status.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'raceDate':DAY,'hasTarget':True,'status':'deadline_unpublished'}))
+            result=w.build_validation(tmp,clock=lambda:NOW)
+            self.assertEqual(result['counts']['missingRecords'],1)
+            self.assertEqual(result['counts']['failedSessions'],1)
+            self.assertEqual(result['status'],'attention_required')
+
     def save(self,root,fn=leg,clock=lambda:NOW):
         return w.capture(root,plan(),fn,clock=clock,hashes=hashes())
 

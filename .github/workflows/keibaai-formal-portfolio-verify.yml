@@ -41,6 +41,8 @@ jobs:
           python -c 'import json; d=json.load(open("/tmp/keibaai-frozen-probability-audit.json")); print("FROZEN_PROBABILITY_VALIDATED", d["status"], d["coverage"]); [print(c, bet, "AI_BRIER", d["probabilities"][c][bet]["horseProbabilities"]["ai"]["brierScore"], "MARKET_BRIER", d["probabilities"][c][bet]["horseProbabilities"]["market"]["brierScore"]) for c in ("first100", "confirmation101to200") for bet in ("win", "top2", "top3") if d["probabilities"][c][bet]["horseProbabilities"]["ai"] is not None]'
           python production/test_jra_wide_odds_source.py -v
           python production/test_jra_trio_odds_source.py -v
+          python production/test_jra_trio_pilot_freshness.py -v
+          python production/odds_freshness_research.py --date 20261130 --summary-only
           python production/test_jra_wide_research_archive.py -v
           python production/test_jra_wide_pilot.py -v
           python production/test_formal_portfolio_capture.py
