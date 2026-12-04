@@ -370,6 +370,14 @@ def publish_race_to_racedata(race, out, *, history=None):
         except Exception as exc:
             print("WARNING: JRA_WIDE_PILOT_SCHEDULE", rid, type(exc).__name__)
 
+    if first_formal_capture and os.environ.get("KEIBAAI_JRA_TRIO_PILOT_DATE", "") == target_date.replace("-", ""):
+        try:
+            from jra_trio_pilot import schedule as schedule_jra_trio_pilot
+            entry = out.attrs.get("allBetEntryEvidence") or {}
+            schedule_jra_trio_pilot(RACEDATA_PATH.parent, published_race, entry.get("sourceURL"))
+        except Exception as exc:
+            print("WARNING: JRA_TRIO_PILOT_SCHEDULE", rid, type(exc).__name__)
+
     # Ticket-specific probabilities are strictly shadow research.  Failure is
     # frozen as its own immutable evidence and must never stop formal A or odds.
     from ticket_shadow_bridge import record_manifest_best_effort, record_prediction_best_effort
