@@ -55,7 +55,6 @@ def timing():
             starts=[t for t in slots if t+duration<=240]
             # Counterfactual: source recovers once at a uniformly sampled second
             # and stays fresh, each request takes fixed duration; no concurrency.
-            starts=[t for i,t in enumerate(starts) if i==0 or t>=starts[i-1]+duration] if duration<=10 else [t for t in starts if t==0 or t>=duration]
             actual=[]
             for t in starts:
                 if not actual or t>=actual[-1]+duration: actual.append(t)
