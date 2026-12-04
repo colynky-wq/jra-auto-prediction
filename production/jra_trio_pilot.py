@@ -25,6 +25,8 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fet
         return "notEligible"
     folder = Path(root)/"reports"/date8
     folder.mkdir(parents=True, exist_ok=True)
+    if (folder/"JRAWinOddsFallbackAccessRestricted.json").exists():
+        return "officialAccessRestricted"
     with (folder/".jra_trio_pilot.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
