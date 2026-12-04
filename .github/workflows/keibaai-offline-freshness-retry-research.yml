@@ -16,6 +16,8 @@ jobs:
         run: python3 research/paired_win_odds_research.py --output "$RUNNER_TEMP/paired-win-odds.json"
       - name: Verify and compare archived wide and trio quotes
         run: python3 research/paired_wide_trio_odds_research.py --output "$RUNNER_TEMP/paired-wide-trio.json"
+      - name: Compare three odds conditions on immutable matched records
+        run: python3 research/three_condition_odds_research.py --output "$RUNNER_TEMP/three-condition.json"
       - uses: actions/upload-artifact@v4
         with:
           name: freshness-retry-offline
@@ -23,4 +25,5 @@ jobs:
             ${{ runner.temp }}/freshness-retry.json
             ${{ runner.temp }}/paired-win-odds.json
             ${{ runner.temp }}/paired-wide-trio.json
+            ${{ runner.temp }}/three-condition.json
           retention-days: 14
