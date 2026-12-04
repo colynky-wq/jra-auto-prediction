@@ -1,0 +1,19 @@
+name: Offline odds freshness and retry research
+on:
+  push:
+    branches: ['research/odds-freshness-retry-offline-20261205']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run read-only analysis against saved records
+        run: python3 research/odds_freshness_retry_offline.py --output "$RUNNER_TEMP/freshness-retry.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freshness-retry-offline
+          path: ${{ runner.temp }}/freshness-retry.json
+          retention-days: 14
