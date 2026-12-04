@@ -40,6 +40,15 @@ class PilotAndFreshnessTests(unittest.TestCase):
             self.assertEqual(report(tmp,DATE)["rows"],[])
             self.assertFalse((Path(tmp)/"reports"/DATE/"jra_trio_research").exists())
 
+    def test_official_restriction_marker_blocks_trio_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker=Path(tmp)/"reports"/DATE/"JRAWinOddsFallbackAccessRestricted.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text("{}")
+            self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT,
+                                     fetch=lambda *a,**k:self.fail("must not fetch")),"officialAccessRestricted")
+            self.assertFalse((marker.parent/"JRATrioPilotAttempt.json").exists())
+
     def test_expired_never_fetches(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT+timedelta(minutes=3),
