@@ -12,6 +12,7 @@ import live_monitor_topk as live
 from jra_win_odds_source import ACCESS_O
 from test_jra_win_odds_source import DATE, RACE, RECEIVED, TOKEN, html
 from win_odds_freshness import WinOddsFreshnessError
+from win_odds_retry import WinOddsFetchError
 
 
 ENTRY_URL = "https://www.jra.go.jp/JRADB/accessD.html?CNAME=observed"
@@ -72,6 +73,29 @@ class LiveWinOddsFallbackTest(unittest.TestCase):
         with self.assertRaisesRegex(WinOddsFreshnessError, "stale_over_30m"):
             live._select_live_win_odds(self.capture)
         self.entry.assert_called_once()
+
+    def test_primary_http_error_uses_independent_official_source_once(self):
+        self.primary.side_effect = WinOddsFetchError("odds HTTP 403")
+        odds, entry = live._select_live_win_odds(self.capture)
+        self.assertEqual(odds[2]["sourceProvider"], "jra_official_web")
+        self.assertIs(entry[0], self.entries)
+        self.session.post.assert_called_once()
+        self.primary.assert_called_once()
+        with self.assertRaisesRegex(WinOddsFetchError, "403"):
+            live._select_live_win_odds(self.capture)
+        self.session.post.assert_called_once()
+
+    def test_primary_transport_failure_does_not_adopt_stale_official(self):
+        self.primary.side_effect = WinOddsFetchError("upstream win odds HTTP transport failure")
+        self.session.post.return_value.content = html(clock="09時30分現在オッズ").encode("cp932")
+        with self.assertRaisesRegex(WinOddsFetchError, "transport failure"):
+            live._select_live_win_odds(self.capture)
+
+    def test_programming_failure_does_not_trigger_network_fallback(self):
+        self.primary.side_effect = RuntimeError("unsupported_win_odds_source")
+        with self.assertRaisesRegex(RuntimeError, "unsupported"):
+            live._select_live_win_odds(self.capture)
+        self.entry.assert_not_called()
 
     def test_both_stale_keeps_the_original_failure(self):
         self.session.post.return_value.content = html(clock="09時30分現在オッズ").encode("cp932")
