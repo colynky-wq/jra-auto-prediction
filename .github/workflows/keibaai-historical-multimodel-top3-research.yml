@@ -1,0 +1,30 @@
+name: Historical multimodel Top3 research
+on:
+  push:
+    branches: ['research/historical-multimodel-top3-20261205']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install version-pinned research dependencies
+        run: pip install -r production/requirements.txt xgboost==2.1.4 catboost==1.2.8 scikit-learn==1.6.1 scipy==1.15.3 joblib==1.4.2
+      - name: Train compare and stack independent models
+        run: python research/historical_multimodel_top3.py --output "$RUNNER_TEMP/historical-multimodel-top3"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: historical-multimodel-top3
+          path: ${{ runner.temp }}/historical-multimodel-top3/
+          retention-days: 30
