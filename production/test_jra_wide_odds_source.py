@@ -6,7 +6,7 @@ import unittest
 
 from jra_wide_odds_source import (
     ACCESS_O, JRAAccessRestricted, JRAWideOddsError, JRAWinOddsError,
-    fetch_jra_wide_odds, parse_wide_page,
+    fetch_jra_wide_odds, parse_wide_page, checked_page,
 )
 from win_odds_freshness import WinOddsFreshnessError
 
@@ -46,6 +46,16 @@ def page(update="9時59分現在オッズ", label=LABEL, pairs=None):
 class WideSourceTests(unittest.TestCase):
     def parse(self, html, receipt=RECEIPT, **kwargs):
         return parse_wide_page(html, RACE, DATE, [1, 3, 5], receipt, **kwargs)
+
+    def test_declared_japanese_encoding_overrides_incorrect_apparent_encoding(self):
+        html = '<meta charset="Shift_JIS">' + page()
+        class Response:
+            status_code = 200
+            apparent_encoding = "Windows-1252"
+            content = html.encode("cp932")
+        decoded = checked_page(Response(), "wide_odds")
+        self.assertEqual(decoded, html)
+        self.assertEqual(self.parse(decoded)["pairCount"], 3)
 
     def test_source_clock_is_separate_from_post_time(self):
         parsed = self.parse(page())
