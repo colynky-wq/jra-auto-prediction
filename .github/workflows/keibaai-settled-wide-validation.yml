@@ -10,9 +10,15 @@ on:
       - 'production/wide_forward_validation.py'
       - 'reports/**/ResultData.json'
   workflow_dispatch:
+    inputs:
+      target_date:
+        description: 'Confirmed result date (JST YYYYMMDD); blank uses latest published result day.'
+        required: false
+        default: ''
   schedule:
     # End-of-racing-day retry for already completed results (18:05 JST).
     - cron: '5 9 * * 0,1,6'
+    - cron: '20 13,15 * * 0,1,6' # 22:20 / next-day 00:20 JST payout retry
 
 permissions:
   contents: write
@@ -46,11 +52,24 @@ jobs:
           python production/test_aligned_portfolio_review.py
       - name: Publish only independently verified settlement evidence
         shell: bash
+        env:
+          REQUESTED_RESULT_DATE: ${{ inputs.target_date }}
         run: |
           set -euo pipefail
           git config user.name 'KeibaAI GitHub Actions'
           git config user.email 'keibaai@users.noreply.github.com'
-          date8="$(TZ=Asia/Tokyo date +%Y%m%d)"
+          today="$(TZ=Asia/Tokyo date +%Y%m%d)"
+          # Scheduled jobs can arrive after midnight. Keep the latest published
+          # result day rather than silently switching to an empty calendar day.
+          date8="${REQUESTED_RESULT_DATE:-}"
+          if [ -z "$date8" ]; then
+            date8="$(python -c 'import pathlib,re,sys; print(max((p.parent.name for p in pathlib.Path("reports").glob("*/ResultData.json") if re.fullmatch(r"[0-9]{8}",p.parent.name) and p.parent.name <= sys.argv[1]),default=""))' "$today")"
+          fi
+          if [ -z "$date8" ]; then echo "No published result date"; exit 0; fi
+          if ! [[ "$date8" =~ ^[0-9]{8}$ ]] || [[ "$date8" > "$today" ]] || ! TZ=Asia/Tokyo date -d "${date8:0:4}-${date8:4:2}-${date8:6:2}" +%Y%m%d >/dev/null; then
+            echo "::error::Invalid or future target result date"; exit 2
+          fi
+          echo "SETTLED_WIDE_TARGET_DATE: $date8"
           for attempt in 1 2 3 4 5 6; do
             git fetch --no-tags origin main
             git reset --hard origin/main
