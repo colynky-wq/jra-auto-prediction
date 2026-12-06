@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "version": "parallel-prediction-research-v1-20261122",
   "status": "quality_limited_research_only",
-  "sourceAuditGeneratedAtJST": "2026-12-05T23:30:16+09:00",
+  "sourceAuditGeneratedAtJST": "2026-12-06T14:34:48+09:00",
   "researchOnly": true,
   "formalPredictionAIChanged": false,
   "formalRecommendationsEnabled": false,
@@ -11,17 +11,17 @@
   "betaAutomaticallyEnabled": false,
   "tracks": {
     "collection": {
-      "verifiedAlignedRaces": 184,
-      "matchedAlignedRaces": 179,
-      "additionalMatchedTo300": 121,
+      "verifiedAlignedRaces": 204,
+      "matchedAlignedRaces": 196,
+      "additionalMatchedTo300": 104,
       "qualityStatus": "attention_required",
-      "qualityIssueCount": 71,
-      "missingFormalCaptures": 64,
-      "pendingSelectedSettlements": 3
+      "qualityIssueCount": 73,
+      "missingFormalCaptures": 65,
+      "pendingSelectedSettlements": 8
     },
     "historicalDiagnostics": {
       "evidence": "fixed_first100_and_101to200_descriptive_only",
-      "evaluatedRaces": 179,
+      "evaluatedRaces": 195,
       "cohorts": {
         "first100": {
           "win": {
@@ -87,63 +87,63 @@
         },
         "confirmation101to200": {
           "win": {
-            "races": 81,
-            "topAIHits": 26,
-            "topMarketHits": 26,
+            "races": 97,
+            "topAIHits": 30,
+            "topMarketHits": 30,
             "brier": {
-              "ai": 0.057381,
-              "market": 0.057408,
-              "marketBlend50": 0.057384
+              "ai": 0.058671,
+              "market": 0.058775,
+              "marketBlend50": 0.058712
             },
-            "aiMinusMarketBrier": -1.548e-05,
+            "aiMinusMarketBrier": -0.00010213,
             "aiMinusMarketBootstrap95": [
-              -0.00029454,
-              0.00026049
+              -0.00037377,
+              0.00015683
             ],
-            "blend50MinusMarketBrier": -1.77e-05,
+            "blend50MinusMarketBrier": -6.164e-05,
             "blend50MinusMarketBootstrap95": [
-              -0.00015664,
-              0.00012047
+              -0.00019739,
+              6.915e-05
             ]
           },
           "top2": {
-            "races": 81,
-            "topAIHits": 47,
-            "topMarketHits": 46,
+            "races": 97,
+            "topAIHits": 54,
+            "topMarketHits": 53,
             "brier": {
-              "ai": 0.094356,
-              "market": 0.093795,
-              "marketBlend50": 0.094008
+              "ai": 0.097192,
+              "market": 0.096741,
+              "marketBlend50": 0.096898
             },
-            "aiMinusMarketBrier": 0.00052694,
+            "aiMinusMarketBrier": 0.00039937,
             "aiMinusMarketBootstrap95": [
-              -0.00031649,
-              0.00136237
+              -0.00037294,
+              0.00114038
             ],
-            "blend50MinusMarketBrier": 0.00019531,
+            "blend50MinusMarketBrier": 0.00013032,
             "blend50MinusMarketBootstrap95": [
-              -0.00022885,
-              0.00060865
+              -0.00025797,
+              0.00049746
             ]
           },
           "top3": {
-            "races": 81,
-            "topAIHits": 59,
-            "topMarketHits": 57,
+            "races": 97,
+            "topAIHits": 68,
+            "topMarketHits": 66,
             "brier": {
-              "ai": 0.124566,
-              "market": 0.123256,
-              "marketBlend50": 0.123595
+              "ai": 0.128214,
+              "market": 0.127485,
+              "marketBlend50": 0.127528
             },
-            "aiMinusMarketBrier": 0.00084231,
+            "aiMinusMarketBrier": 0.00031039,
             "aiMinusMarketBootstrap95": [
-              -0.00106281,
-              0.00262634
+              -0.00146515,
+              0.00201143
             ],
-            "blend50MinusMarketBrier": 0.00010011,
+            "blend50MinusMarketBrier": -0.00017236,
             "blend50MinusMarketBootstrap95": [
-              -0.00087047,
-              0.00100146
+              -0.0010677,
+              0.00068195
             ]
           }
         }
@@ -152,51 +152,51 @@
     },
     "prospectiveCandidateValidation": {
       "evidence": "separately_frozen_T10_shadow_only",
-      "frozenSnapshots": 80,
-      "pairedAuditedRaces": 76,
+      "frozenSnapshots": 100,
+      "pairedAuditedRaces": 93,
       "minimumDescriptiveRaces": 100,
       "status": "insufficient_prospective_evidence",
       "byEvent": {
         "win": {
-          "pairedRaces": 76,
+          "pairedRaces": 93,
           "brierByModel": {
-            "marketOnly": 0.06059005,
-            "marketBlend25": 0.06057224,
-            "marketBlend50": 0.06055942,
-            "existingAI": 0.06054871
+            "marketOnly": 0.06199375,
+            "marketBlend25": 0.06195829,
+            "marketBlend50": 0.06192818,
+            "existingAI": 0.061884
           },
           "brierDeltaVsMarket": {
-            "marketBlend25": -1.781e-05,
-            "marketBlend50": -3.063e-05,
-            "existingAI": -4.134e-05
+            "marketBlend25": -3.546e-05,
+            "marketBlend50": -6.557e-05,
+            "existingAI": -0.00010975
           }
         },
         "top2": {
-          "pairedRaces": 76,
+          "pairedRaces": 93,
           "brierByModel": {
-            "marketOnly": 0.09794018,
-            "marketBlend25": 0.09798754,
-            "marketBlend50": 0.09806899,
-            "existingAI": 0.09833418
+            "marketOnly": 0.10126726,
+            "marketBlend25": 0.10131631,
+            "marketBlend50": 0.10140082,
+            "existingAI": 0.10167617
           },
           "brierDeltaVsMarket": {
-            "marketBlend25": 4.736e-05,
-            "marketBlend50": 0.00012881,
-            "existingAI": 0.000394
+            "marketBlend25": 4.905e-05,
+            "marketBlend50": 0.00013356,
+            "existingAI": 0.00040891
           }
         },
         "top3": {
-          "pairedRaces": 76,
+          "pairedRaces": 93,
           "brierByModel": {
-            "marketOnly": 0.12808856,
-            "marketBlend25": 0.12801398,
-            "marketBlend50": 0.12810069,
-            "existingAI": 0.12875792
+            "marketOnly": 0.1328627,
+            "marketBlend25": 0.13269458,
+            "marketBlend50": 0.13269326,
+            "existingAI": 0.13319102
           },
           "brierDeltaVsMarket": {
-            "marketBlend25": -7.458e-05,
-            "marketBlend50": 1.213e-05,
-            "existingAI": 0.00066936
+            "marketBlend25": -0.00016812,
+            "marketBlend50": -0.00016944,
+            "existingAI": 0.00032832
           }
         }
       },
