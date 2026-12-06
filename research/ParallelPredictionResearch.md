@@ -1,16 +1,16 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-06T14:34:48+09:00
+Source strict audit: 2026-12-06T16:41:30+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification
-- Verified aligned races: 204
-- Independently matched races: 196
-- Remaining matched races for the 300-R research gate: 104
+- Verified aligned races: 211
+- Independently matched races: 206
+- Remaining matched races for the 300-R research gate: 94
 - Formal capture misses: 65
 - Outstanding quality issues: 73
-- Pending selected settlements: 8
+- Pending selected settlements: 3
 
 ## Track 2: Fixed historical probability diagnostics
 Scored races (within registered first 200 only): 195
@@ -27,15 +27,15 @@ Lower Brier is better. A negative AI-minus-market delta favors AI.
 These historical scores are not evidence that any new model improves future bets.
 
 ## Track 3: Prospectively frozen candidate validation
-- Immutable T-10 shadow records: 100
-- Independently result-matched shadows: 93
-- Current evidence status: insufficient_prospective_evidence
+- Immutable T-10 shadow records: 107
+- Independently result-matched shadows: 103
+- Current evidence status: prospective_descriptive_only
 - 100 prospective matched races is only a descriptive review milestone.
 | Event | Paired races | Market Brier | 25%-AI Brier | 50%-AI Brier | Existing AI Brier |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| win | 93 | 0.06199375 | 0.06195829 | 0.06192818 | 0.061884 |
-| top2 | 93 | 0.10126726 | 0.10131631 | 0.10140082 | 0.10167617 |
-| top3 | 93 | 0.1328627 | 0.13269458 | 0.13269326 | 0.13319102 |
+| win | 103 | 0.06101237 | 0.06096407 | 0.06092139 | 0.06085293 |
+| top2 | 103 | 0.10071743 | 0.10073052 | 0.10077878 | 0.10098079 |
+| top3 | 103 | 0.13294851 | 0.13271773 | 0.13265527 | 0.13303529 |
 
 Do not infer profitability or promote a model from these descriptive comparisons.
 Audit quality issues remain visible; the 300-R beta gate is separate.
