@@ -35,6 +35,7 @@ import pandas as pd
 
 from horse_identity_runtime import assign_horse_keys
 from win_odds_retry import WinOddsFetchError, retryable_win_odds_failure
+from live_schedule_request import request_race_list
 import requests
 from bs4 import BeautifulSoup
 
@@ -118,9 +119,10 @@ def parse_course(text: str):
 
 
 def fetch_schedule(date8: str) -> list[dict]:
-    url = "https://race.netkeiba.com/top/race_list_sub.html"
-    r = SESSION.get(url, params={"kaisai_date": date8}, timeout=30)
-    print("race-list HTTP:", r.status_code, "bytes:", len(r.content), "url:", r.url)
+    r = request_race_list(
+        SESSION, date8,
+        recover_empty_400=(MODE == "live" and date8 == now_jst().strftime("%Y%m%d")),
+    )
     if r.status_code != 200:
         fail(f"race list HTTP {r.status_code}")
 
