@@ -7,6 +7,10 @@ from prerace_snapshot_runtime import parse_snapshot
 
 def parse_entry(text, rid, date8, url, captured, entries):
     source = parse_snapshot(text,rid,date8,url,captured,entries)
+    entries.attrs['jraScheduleEvidence'] = {k:source[k] for k in (
+        'raceID','raceDate','scheduledPostJST','capturedAtJST','sourceSHA256',
+        'surface','distanceM','raceClass')}
+
     table = BeautifulSoup(text,'html.parser').find('table')
     frames = {}
     last_frame, span = None, 0
