@@ -15,6 +15,8 @@ on:
       - 'production/win_odds_retry.py'
       - 'production/test_win_odds_retry.py'
       - 'production/live_monitor_dry_run.py'
+      - 'production/live_schedule_request.py'
+      - 'production/test_live_schedule_request.py'
       - 'production/test_win_odds_freshness.py'
       - 'production/build_signal_data_v2.py'
       - 'production/build_signal_data.py'
@@ -84,6 +86,7 @@ jobs:
           python production/test_win_odds_retry.py -v
           python production/test_jra_win_odds_source.py -v
           python production/test_live_win_odds_fallback.py -v
+          python production/test_live_schedule_request.py -v
           python production/test_no_current_odds_shadow.py -v
           python production/test_no_current_odds_independent.py -v
       - name: Verify Wide-axis selection and independent final result identity
