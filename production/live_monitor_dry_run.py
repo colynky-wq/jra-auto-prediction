@@ -36,6 +36,7 @@ import pandas as pd
 from horse_identity_runtime import assign_horse_keys
 from win_odds_retry import WinOddsFetchError, retryable_win_odds_failure
 from live_schedule_request import request_race_list
+from jra_programme_schedule import eligible_response, fetch_programme
 import requests
 from bs4 import BeautifulSoup
 
@@ -124,6 +125,11 @@ def fetch_schedule(date8: str) -> list[dict]:
         recover_empty_400=(MODE == "live" and date8 == now_jst().strftime("%Y%m%d")),
     )
     if r.status_code != 200:
+        if MODE == "live" and date8 == now_jst().strftime("%Y%m%d") and eligible_response(r):
+            with requests.Session() as official:
+                races = fetch_programme(official, date8, classify=derive_class)
+            print("JRA_PROGRAMME_PROVISIONAL", date8, "races=", len(races))
+            return races
         fail(f"race list HTTP {r.status_code}")
 
     text = r.content.decode("utf-8", errors="replace")
