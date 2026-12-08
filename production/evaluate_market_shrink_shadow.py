@@ -10,6 +10,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 import json
 import math
+import random
 from pathlib import Path
 
 import formal_portfolio_capture as capture
@@ -77,6 +78,42 @@ def _event_scores(shadow, positions, rid):
                                for p, number in zip(probs, numbers)) / len(horses)
         results[event] = scores
     return results
+
+
+def paired_day_diagnostics(rows):
+    """Describe fixed-model differences; resample whole race days, not horses."""
+    by_day = defaultdict(list)
+    for day, scores in rows:
+        by_day[day].append(scores)
+    days = sorted(by_day)
+    output = {}
+    for name in SERIES:
+        if name == "marketOnly":
+            continue
+        sums = [(sum(r[name] - r["marketOnly"] for r in by_day[day]),
+                 len(by_day[day])) for day in days]
+        daily = [total / n for total, n in sums]
+        interval = None
+        if len(days) >= 20:
+            rng = random.Random(20261209)
+            draws = []
+            for _ in range(2000):
+                sample = [sums[rng.randrange(len(days))] for _ in days]
+                draws.append(sum(x[0] for x in sample) / sum(x[1] for x in sample))
+            draws.sort()
+            interval = [round(draws[49], 8), round(draws[1949], 8)]
+        output[name] = {
+            "raceDays": len(days),
+            "daysWithLowerBrierThanMarket": sum(x < -1e-12 for x in daily),
+            "daysWithHigherBrierThanMarket": sum(x > 1e-12 for x in daily),
+            "daysTiedWithinTolerance": sum(abs(x) <= 1e-12 for x in daily),
+            "perDay": [{"raceDate": day, "races": len(by_day[day]),
+                        "brierDeltaVsMarket": round(delta, 8)}
+                       for day, delta in zip(days, daily)],
+            "pairedDayBootstrap95": interval,
+            "minimumDaysForInterval": 20,
+        }
+    return output
 
 
 def evaluate(root: Path, audit: dict, load_bundle=capture.load) -> dict:
@@ -150,15 +187,17 @@ def evaluate(root: Path, audit: dict, load_bundle=capture.load) -> dict:
             if scores is None:
                 counts["raceEventsUnavailable"] += 1
                 continue
-            grouped[event].append(scores)
+            grouped[event].append((day, scores))
 
     by_event = {}
     for event in FIELDS:
-        rows = grouped[event]
+        dated_rows = grouped[event]
+        rows = [scores for _, scores in dated_rows]
         means = {name: round(sum(row[name] for row in rows) / len(rows), 8)
                  if rows else None for name in SERIES}
         by_event[event] = {
             "pairedRaces": len(rows),
+            "pairedDayDiagnostics": paired_day_diagnostics(dated_rows),
             "brierByModel": means,
             "brierDeltaVsMarket": {
                 name: (round(means[name] - means["marketOnly"], 8)
