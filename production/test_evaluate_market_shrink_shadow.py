@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import json
 import unittest
 
-from evaluate_market_shrink_shadow import evaluate
+from evaluate_market_shrink_shadow import evaluate, paired_day_diagnostics, SERIES
 from market_shrink_shadow import JST, record_best_effort, shadow_path
 from test_market_shrink_shadow import fixture
 
@@ -51,6 +51,24 @@ class MarketShrinkForwardEvaluationTests(unittest.TestCase):
             self.assertAlmostEqual(win["marketOnly"], expected, places=7)
             self.assertEqual(out["counts"]["raceEventsUnavailable"], 0)
             self.assertFalse(out["autoBetEnabled"])
+
+    def test_day_diagnostics_use_whole_days_and_require_twenty(self):
+        def scores(delta):
+            return {name: 0.1 if name == "marketOnly" else 0.1 + delta
+                    for name in SERIES}
+        rows = [("2026-01-01", scores(-0.02))] * 30
+        rows += [("2026-01-02", scores(0.01))]
+        name = next(n for n in SERIES if n != "marketOnly")
+        r = paired_day_diagnostics(rows)[name]
+        self.assertEqual(r["raceDays"], 2)
+        self.assertEqual(r["daysWithLowerBrierThanMarket"], 1)
+        self.assertEqual(r["daysWithHigherBrierThanMarket"], 1)
+        self.assertEqual(r["perDay"][0]["races"], 30)
+        self.assertIsNone(r["pairedDayBootstrap95"])
+        uniform = [(f"2026-01-{i:02}", scores(-0.01)) for i in range(1, 21)]
+        self.assertEqual(paired_day_diagnostics(uniform)[name]["pairedDayBootstrap95"],
+                         [-0.01, -0.01])
+        self.assertIsNone(paired_day_diagnostics([])[name]["pairedDayBootstrap95"])
 
     def test_no_shadow_is_never_backfilled_as_prospective(self):
         with TemporaryDirectory() as temp:
