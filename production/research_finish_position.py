@@ -154,7 +154,7 @@ def summarize(scores, baseline):
     return rows
 
 
-def replay(root, models, scores, bins):
+def replay(root, models, scores, bins, history):
     audit = json.loads((root/"AlignedPortfolioReview.json").read_text())
     if (audit.get("projectionState") != "verified" or audit["aligned"]["countsAreCurrent"] is not True
             or audit.get("cohortLockRecoveryRequired") or len(audit["races"]) != audit["aligned"]["racesObserved"]):
@@ -162,6 +162,7 @@ def replay(root, models, scores, bins):
     excluded = {(r["raceDate"], r["raceID"]) for r in audit["quality"]["resultExclusions"]}
     counts = {"audited": len(audit["races"]), "matched": audit["aligned"]["matchedResultRaces"],
               "unmatchedOrExcluded": 0, "fieldIneligible": 0, "eligible": 0, "fresh": 0}
+    overlap = []
     for row in audit["races"]:
         rid, day = row["raceID"], row["raceDate"]
         if row["resultState"] != "matched" or (day, rid) in excluded:
@@ -190,10 +191,24 @@ def replay(root, models, scores, bins):
         item = (rid, day, nums, odds, ranks, popularity)
         score_field(scores, bins, "T10", item, models, stored)
         counts["eligible"] += 1
+        closing = history.get(rid)
+        if (closing is not None and day == closing[1] and np.array_equal(nums, closing[2])
+                and np.array_equal(ranks, closing[4])):
+            y = (ranks <= 3).astype(float)
+            for source, prices in (("T10", odds), ("closing", closing[3])):
+                brier = {name: float(np.mean((probabilities(prices, powers)[0] - y) ** 2))
+                         for name, powers in models.items()}
+                overlap.append(dict(source=source, date=day, rid=rid, **brier))
         if race.get("winOddsFreshness", {}).get("publicationFreshnessStatus") == "verified_within_30m":
             score_field(scores, bins, "T10Fresh", item, models, stored)
             counts["fresh"] += 1
-    return counts
+    comparisons = []
+    if overlap:
+        for source, g in pd.DataFrame(overlap).groupby("source"):
+            comparisons.append(dict(source=source, races=g.rid.nunique(), days=g.date.nunique(),
+                                    first=g.date.min(), last=g.date.max(),
+                                    equalRaceTop3Brier=g[list(models)].mean().to_dict()))
+    return counts, comparisons
 
 
 def run(root, output):
@@ -206,7 +221,7 @@ def run(root, output):
         year = int(row[1][:4])
         if year > TRAIN_END:
             score_field(scores, bins, str(year), row, models)
-    audit = replay(root, models, scores, bins)
+    audit, overlap = replay(root, models, scores, bins, {r[0]: r for r in fields})
     df = pd.DataFrame(scores, columns="cohort date rid model event brier ll n prob hits choice".split())
     bin_rows = []
     for (cohort, model, event), mat in bins.items():
@@ -219,7 +234,7 @@ def run(root, output):
     info = dict(historySha256=hashlib.sha256(history.read_bytes()).hexdigest(), sourceRaces=n_races,
                 sourceRows=n_rows, eligibleHistory=len(fields), trainingRaces=len(train), trainingEnd=TRAIN_END,
                 finalOddsThrough=max(r[1] for r in fields), coefficients=models, t10Audit=audit,
-                metrics=summarize(df, "marketPL"))
+                identicalFieldsAtBothTimes=overlap, metrics=summarize(df, "marketPL"))
     (output/"position_results.json").write_text(json.dumps(info, ensure_ascii=False, indent=2, allow_nan=False)+"\n")
 
 
