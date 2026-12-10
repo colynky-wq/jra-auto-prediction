@@ -12,6 +12,7 @@ from __future__ import annotations
 import html as html_lib
 import os
 import re
+import unicodedata
 from datetime import datetime
 from time import monotonic
 from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
@@ -410,17 +411,14 @@ def _parse_entry_table(
         if not horse_name:
             continue
 
+        # Debutants have a published weight with no previous-race difference.
+        weight_text = unicodedata.normalize("NFKC", info_text).replace("−", "-")
         m_weight = re.search(
-            r"(\d{3})\s*kg\s*\(\s*([+-]?\d+)\s*\)",
-            info_text,
+            r"(?<![\d.])(\d{3})\s*kg\s*\(\s*([+-]?\d+|初出走)\s*\)",
+            weight_text,
         )
-
-        if m_weight:
-            body_weight = int(m_weight.group(1))
-            diff = int(m_weight.group(2))
-        else:
-            body_weight = np.nan
-            diff = np.nan
+        body_weight = int(m_weight.group(1)) if m_weight else np.nan
+        diff = int(m_weight.group(2)) if m_weight and m_weight.group(2) != "初出走" else np.nan
 
         trainer_full = None
 

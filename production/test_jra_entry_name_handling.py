@@ -30,6 +30,26 @@ def test_current_trainer_element() -> None:
     assert got[8] == "本田優", got
 
 
+def test_body_weight_preserves_published_debut_weight() -> None:
+    formats = (
+        (1, "472kg(初出走)"),
+        (2, "４８０ｋｇ（−４）"),
+        (3, "488kg(+2)"),
+        (4, "馬体重未発表"),
+    )
+    html = "<table>" + "".join(
+        _row(n, f"テスト馬{n}", "本田 優", "栗東", "幸 英明").replace(
+            '<p class="trainer">', weight + '<p class="trainer">'
+        ) for n, weight in formats
+    ) + "</table>"
+    data = _parse_entry_table(html, "202606050206").set_index("馬番")
+    assert data.loc[[1, 2, 3], "馬体重"].tolist() == [472, 480, 488]
+    assert data.loc[[2, 3], "増減"].tolist() == [-4, 2]
+    assert pd.isna(data.at[1, "増減"])
+    assert pd.isna(data.at[4, "馬体重"])
+
+
+
 def test_unseen_and_blank_name_fallbacks() -> None:
     unseen = live._match_history_name_or_current(
         "山本 政聡",
@@ -102,6 +122,7 @@ def test_early_course_is_resolved_metadata_not_timing_label() -> None:
 
 def main() -> None:
     test_current_trainer_element()
+    test_body_weight_preserves_published_debut_weight()
     test_entry_encoding_and_retry()
     test_early_course_is_resolved_metadata_not_timing_label()
     test_unseen_and_blank_name_fallbacks()
