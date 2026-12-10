@@ -111,6 +111,8 @@ class JRAWidePilotTests(unittest.TestCase):
         second_race = json.loads((self.day / "all_bet_v1" / "win" / (second_id + ".json")).read_text())["prediction"]
         self.now = datetime.fromisoformat("2026-11-23T10:35:00+09:00")
 
+        second_url = URL.replace("2026030602", "2026030603")
+
         def second_quote(rid, date, **kwargs):
             self.assertEqual((rid, date), (second_id, DATE))
             numbers = sorted(h["number"] for h in second_race["horses"])
@@ -118,10 +120,10 @@ class JRAWidePilotTests(unittest.TestCase):
                         pairs=[(a, b, "1000.0", "1100.0") for a, b in combinations(numbers, 2)])
             html = html.replace("10時15分", "10時45分")
             quote = parse_wide_page(html, rid, date, numbers, kwargs["clock"]())
-            quote.update(sourceEntryURL=URL, sourceEntryPageSha256="a" * 64)
+            quote.update(sourceEntryURL=second_url, sourceEntryPageSha256="a" * 64)
             return quote
 
-        self.assertEqual(capture(self.root, second_race, URL, clock=self.clock,
+        self.assertEqual(capture(self.root, second_race, second_url, clock=self.clock,
                                  fetch=second_quote, per_race=True), "verifiedAtDecision")
         second_path = capture_directory(self.root, DATE, second_id) / CAPTURE_NAME
         self.assertTrue(second_path.is_file())

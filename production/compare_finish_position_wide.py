@@ -15,17 +15,28 @@ ARTIFACT_SHA = "cce7b6540b5cf3818c716070a3136c4d09c71ff0cc3f8a70ab6c1459066b8add
 
 
 def verified_pilots(root, replay_ids):
-    from jra_wide_pilot import CAPTURE_NAME, SETTLED_NAME, settle, validate_capture
-    pilots = []
-    for capture in sorted((root / "reports").glob("*/" + CAPTURE_NAME)):
-        day = datetime.strptime(capture.parent.name, "%Y%m%d").date().isoformat()
-        saved = validate_capture(json.loads(capture.read_text()), day)
-        outcome = settle(root, capture.parent.name, datetime.now(timezone.utc))
-        published = capture.with_name(SETTLED_NAME)
+    from jra_wide_pilot import CAPTURE_NAME, RESEARCH_FOLDER, SETTLED_NAME, settle, validate_capture
+    reports = root / "reports"
+    paths = list(reports.glob("*/" + CAPTURE_NAME))
+    paths.extend(reports.glob("*/" + RESEARCH_FOLDER + "/*/" + CAPTURE_NAME))
+    records = []
+    for path in paths:
+        date8 = path.relative_to(reports).parts[0]
+        day = datetime.strptime(date8, "%Y%m%d").date().isoformat()
+        saved = validate_capture(json.loads(path.read_text()), day)
+        records.append((saved["recordedAtJST"], path, day, date8, saved))
+    pilots, first = [], {}
+    for _, path, day, date8, saved in sorted(records):
+        race_id = None if path.parent == reports / date8 else path.parent.name
+        outcome = settle(root, date8, datetime.now(timezone.utc), race_id=race_id)
+        published = path.with_name(SETTLED_NAME)
         if published.is_file() and json.loads(published.read_text()) != outcome:
             raise ValueError("published pilot settlement differs from independently recomputed tickets")
         rid = saved["prediction"]["raceID"]
+        source = str(path.relative_to(root))
+        previous = first.setdefault((day, rid), source)
         pilots.append(dict(day=day, raceID=rid, inReplay80=int(rid) in replay_ids,
+                           source=source, duplicateOf=previous if previous != source else None,
                            quoteStatus=saved["quoteStatus"], quoteAgeSeconds=saved["quoteAgeSeconds"],
                            settlement=outcome))
     return pilots
