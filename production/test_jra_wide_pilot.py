@@ -131,7 +131,11 @@ class JRAWidePilotTests(unittest.TestCase):
         self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
                                  fetch=self.quote, per_race=True), "alreadyFrozenRace")
         self.assertEqual(first_path.read_bytes(), first_bytes)
-        self.assertEqual(settle(self.root, DATE, self.now, race_id=RACE)["state"], "settled")
+        evaluation = settle(self.root, DATE, self.now, race_id=RACE)
+        self.assertEqual(evaluation["state"], "settled")
+        counts = evaluation["rankedTicketCounts"]["probabilityCards"]["coherentV2"]
+        self.assertEqual([counts[str(k)]["stakeYen"] for k in (1, 2, 3)], [100, 200, 300])
+        self.assertEqual(counts["3"], evaluation["groups"]["probabilityCards"]["coherentV2/pairRank"])
         self.assertEqual(settle(self.root, DATE, self.now, race_id=second_id)["state"], "settled")
         self.assertFalse(self.snapshot.exists())
         outbox = object.__new__(Outbox)

@@ -211,6 +211,17 @@ def schedule(root, race, entry_url, *, per_race=False):
     return _executor.submit(worker)
 
 
+def evaluate_tickets(tickets, payouts):
+    pairs = [payouts[f"{t['a']:02}{t['b']:02}"] for t in tickets]
+    stake = 100 * len(pairs)
+    payout = sum(value for _, value in pairs)
+    return {
+        "stakeYen": stake, "payoutYen": payout, "hits": sum(hit for hit, _ in pairs),
+        "returnPct": 100 * payout / stake if stake else None,
+        "torigami": 0 < payout < stake, "skipped": not pairs,
+    }
+
+
 def settle(root, date8, now, *, race_id=None):
     directory = Path(root) / "reports" / date8
     path = capture_directory(root, date8, race_id) / CAPTURE_NAME
@@ -241,15 +252,20 @@ def settle(root, date8, now, *, race_id=None):
             continue
         outcomes = {}
         for label, plan in record[name].items():
-            pairs = [payouts[f"{t['a']:02}{t['b']:02}"] for t in plan["tickets"]]
-            stake = 100 * len(pairs)
-            payout = sum(value for _, value in pairs)
-            outcomes[label] = {
-                "stakeYen": stake, "payoutYen": payout, "hits": sum(hit for hit, _ in pairs),
-                "returnPct": 100 * payout / stake if stake else None,
-                "torigami": 0 < payout < stake, "skipped": not pairs,
-            }
+            outcomes[label] = evaluate_tickets(plan["tickets"], payouts)
         report["groups"][name] = outcomes
+    if race_id is not None:
+        report["rankedTicketCounts"] = {}
+        for name in ("probabilityCards", "oddsFilteredCards"):
+            if record[name] is None:
+                continue
+            report["rankedTicketCounts"][name] = {
+                model: {
+                    str(count): evaluate_tickets(record[name][model + "/pairRank"]["tickets"][:count], payouts)
+                    for count in (1, 2, 3)
+                }
+                for model in MODELS
+            }
     return report
 
 
