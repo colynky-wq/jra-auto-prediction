@@ -167,14 +167,17 @@ class Outbox:
         return self.git.run('show', f'{base}:{path}').stdout if exists else None
 
     def bytes_for_remote(self, path, data, remote):
-        if path == f'reports/{self.date8}/JRAWidePilotCapture.json':
+        wide_match = re.fullmatch(
+            rf'reports/{self.date8}/jra_wide_pilot/([0-9]{{12}})/JRAWidePilotCapture.json', path
+        )
+        if path == f'reports/{self.date8}/JRAWidePilotCapture.json' or wide_match:
             from jra_wide_pilot import validate_capture
 
-            validate_capture(decode_json(data), self.day)
-            if remote is not None:
-                validate_capture(decode_json(remote), self.day)
-                return remote
-            return data
+            for raw in [data] + ([remote] if remote is not None else []):
+                record = validate_capture(decode_json(raw), self.day)
+                if wide_match and record["prediction"]["raceID"] != wide_match.group(1):
+                    raise PublishError('Wide research path identity mismatch')
+            return remote if remote is not None else data
         if (path in {f'reports/{self.date8}/JRATrioPilotAttempt.json',
                      f'reports/{self.date8}/JRATrioPilotOutcome.json'}
                 or path.startswith(f'reports/{self.date8}/jra_trio_research/')):

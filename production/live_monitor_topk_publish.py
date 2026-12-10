@@ -366,7 +366,10 @@ def publish_race_to_racedata(race, out, *, history=None):
         try:
             from jra_wide_pilot import schedule as schedule_jra_wide_pilot
             entry = out.attrs.get("allBetEntryEvidence") or {}
-            schedule_jra_wide_pilot(RACEDATA_PATH.parent, published_race, entry.get("sourceURL"))
+            schedule_jra_wide_pilot(
+                RACEDATA_PATH.parent, published_race, entry.get("sourceURL"),
+                per_race=_env_flag("KEIBAAI_JRA_WIDE_PER_RACE", False),
+            )
         except Exception as exc:
             print("WARNING: JRA_WIDE_PILOT_SCHEDULE", rid, type(exc).__name__)
 

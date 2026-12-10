@@ -277,8 +277,9 @@ jobs:
           KEIBAAI_ENABLE_JRA_WIN_ODDS_FALLBACK: '1'
           KEIBAAI_PUBLISH_RACEDATA: 'true'
           KEIBAAI_CAPTURE_WIDE_ODDS: 'true'
-          # Repeat the one-race Wide research pilot on these two race days.
+          # Collect each eligible formal race on the two registered research dates.
           KEIBAAI_JRA_WIDE_PILOT_DATE: ${{ contains(fromJSON('["20261205","20261212","20261213"]'), needs.race_day.outputs.target_date) && needs.race_day.outputs.target_date || '' }}
+          KEIBAAI_JRA_WIDE_PER_RACE: 'true'
           KEIBAAI_JRA_TRIO_PILOT_DATE: '20261205'
           KEIBAAI_CAPTURE_PRERACE: 'true'
           KEIBAAI_REFRESH_SIGNALS: 'true'
