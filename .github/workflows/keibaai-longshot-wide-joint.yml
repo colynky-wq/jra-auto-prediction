@@ -18,6 +18,8 @@ on:
       - 'production/test_research_wide_portfolio_calibration.py'
       - 'production/research_wide_four_way.py'
       - 'production/test_research_wide_four_way.py'
+      - 'production/research_wide_return_attribution.py'
+      - 'production/test_research_wide_return_attribution.py'
       - 'production/jra_wide_pilot.py'
       - 'production/test_jra_wide_pilot.py'
       - 'production/test_formal_portfolio_e2e.py'
@@ -53,12 +55,15 @@ jobs:
       - run: python production/test_research_wide_portfolio_calibration.py -v
       - run: python production/test_research_wide_four_way.py -v
       - run: python production/test_jra_wide_pilot.py -v
+      - run: python production/test_research_wide_return_attribution.py -v
       - run: python production/test_formal_portfolio_e2e.py -v
       - name: Fit joint probabilities and evaluate archived payouts
         env:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '2'
         run: python production/research_longshot_wide_joint.py --coherent --odds-replay --portfolio-selection --portfolio-calibration --portfolio-four-way
+      - name: Attribute returns and compare fixed ticket counts
+        run: python production/research_wide_return_attribution.py --tickets research/model_candidates/longshot_wide_portfolio_t10/tickets_t10.csv --output research/model_candidates/longshot_wide_return_attribution/research.json
       - uses: actions/upload-artifact@v4
         with:
           name: longshot-wide-joint-research
@@ -69,3 +74,4 @@ jobs:
             research/model_candidates/longshot_wide_portfolio_selection/
             research/model_candidates/longshot_wide_portfolio_calibration/
             research/model_candidates/longshot_wide_portfolio_t10/
+            research/model_candidates/longshot_wide_return_attribution/

@@ -226,7 +226,7 @@ jobs:
 
               if [ "$cycle_failed" -eq 0 ]; then
                 pilot_day="${KEIBAAI_RESULT_DATE:-$(TZ=Asia/Tokyo date +%Y%m%d)}"
-                if [ -f "reports/$pilot_day/JRAWidePilotCapture.json" ]; then
+                if [ -f "reports/$pilot_day/JRAWidePilotCapture.json" ] || [ -d "reports/$pilot_day/jra_wide_pilot" ]; then
                   python production/jra_wide_pilot.py --date "$pilot_day" || echo '::warning::JRA Wide research settlement failed.'
                 fi
               fi

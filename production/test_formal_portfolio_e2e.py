@@ -150,7 +150,7 @@ class PortfolioE2E(unittest.TestCase):
             published=json.loads((root/'RaceData.json').read_text())[0]
             rid=published['raceID'];bundle_path=capture.path_for(root,published['raceDate'],rid)
             bundle=capture.load(root,published['raceDate'],rid)
-            pilot.assert_called_once_with(root,published,e['sourceURL'])
+            pilot.assert_called_once_with(root,published,e['sourceURL'],per_race=False)
             self.assertEqual(calls,{'added':5,'triple':2,'wide':1})
             self.assertTrue(bundle['plan']['legs'])
             self.assertTrue(review.build(root,NOW)['acceptance']['firstCaptureVerified'])

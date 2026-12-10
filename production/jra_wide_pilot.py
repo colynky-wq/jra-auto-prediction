@@ -1,4 +1,4 @@
-"""One-race-per-day research capture and settlement of the original tickets."""
+"""Freeze original Wide research tickets by day or by race and settle saved plans."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from win_odds_freshness import JST, MAX_AGE
 VERSION = "jra-wide-pilot-v1"
 CAPTURE_NAME = "JRAWidePilotCapture.json"
 SETTLED_NAME = "JRAWidePilotSettlement.json"
+RESEARCH_FOLDER = "jra_wide_pilot"
 MODEL_PATH = ROOT / "research/model_candidates/wide_jra_pilot_v1/models.json"
 MODEL_SHA256 = "7ad2d888ca48d8c817342eceb7541ed817b66ab39974b522b6d68c686e9887f4"
 PLAN_KEYS = {f"{model}/{policy}" for model in MODELS for policy in POLICIES}
@@ -97,10 +98,22 @@ def validate_capture(record, day):
     return record
 
 
-def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fetch_jra_wide_odds):
+def capture_directory(root, date8, race_id=None):
+    if datetime.strptime(date8, "%Y%m%d").strftime("%Y%m%d") != date8:
+        raise ValueError("invalid Wide research date")
+    directory = Path(root) / "reports" / date8
+    if race_id is None:
+        return directory
+    if len(race_id) != 12 or not race_id.isdigit() or race_id[:4] != date8[:4]:
+        raise ValueError("invalid Wide research race ID")
+    return directory / RESEARCH_FOLDER / race_id
+
+
+def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST),
+            fetch=fetch_jra_wide_odds, per_race=False):
     day, rid, start = race_key(race)
     date8 = day.replace("-", "")
-    directory = root / "reports" / date8
+    directory = capture_directory(root, date8, rid if per_race else None)
     destination = directory / CAPTURE_NAME
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / ".jra_wide_pilot.lock").open("a") as lock:
@@ -109,8 +122,10 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fet
         except BlockingIOError:
             return "captureInProgress"
         if destination.is_file():
-            validate_capture(read(destination), day)
-            return "alreadyFrozenToday"
+            existing = validate_capture(read(destination), day)
+            if per_race and existing["prediction"]["raceID"] != rid:
+                raise ValueError("Wide research path identity mismatch")
+            return "alreadyFrozenRace" if per_race else "alreadyFrozenToday"
         now = clock()
         window(day, start, now.isoformat())
         if (race.get("predictionTiming") != "live_10min"
@@ -185,10 +200,10 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fet
         return status if write_first(destination, record, deadline, clock) else "deadlineMissed"
 
 
-def schedule(root, race, entry_url):
+def schedule(root, race, entry_url, *, per_race=False):
     def worker():
         try:
-            state = capture(root, race, entry_url)
+            state = capture(root, race, entry_url, per_race=per_race)
             print("JRA_WIDE_PILOT_CAPTURE", race["raceID"], state, flush=True)
         except Exception as exc:
             print("WARNING: JRA_WIDE_PILOT_CAPTURE", race["raceID"], type(exc).__name__, str(exc), flush=True)
@@ -196,15 +211,28 @@ def schedule(root, race, entry_url):
     return _executor.submit(worker)
 
 
-def settle(root, date8, now):
-    directory = root / "reports" / date8
-    path = directory / CAPTURE_NAME
+def evaluate_tickets(tickets, payouts):
+    pairs = [payouts[f"{t['a']:02}{t['b']:02}"] for t in tickets]
+    stake = 100 * len(pairs)
+    payout = sum(value for _, value in pairs)
+    return {
+        "stakeYen": stake, "payoutYen": payout, "hits": sum(hit for hit, _ in pairs),
+        "returnPct": 100 * payout / stake if stake else None,
+        "torigami": 0 < payout < stake, "skipped": not pairs,
+    }
+
+
+def settle(root, date8, now, *, race_id=None):
+    directory = Path(root) / "reports" / date8
+    path = capture_directory(root, date8, race_id) / CAPTURE_NAME
     if not path.is_file():
         return None
     day = datetime.strptime(date8, "%Y%m%d").date().isoformat()
     record = validate_capture(read(path), day)
     race = record["prediction"]
     rid = race["raceID"]
+    if race_id is not None and rid != race_id:
+        raise ValueError("Wide research path identity mismatch")
     saved = read(longshot_path(root, day, rid))
     if saved.get("recordFingerprint") != record["longshotFingerprint"]:
         raise ValueError("pilot and first longshot capture differ")
@@ -224,15 +252,20 @@ def settle(root, date8, now):
             continue
         outcomes = {}
         for label, plan in record[name].items():
-            pairs = [payouts[f"{t['a']:02}{t['b']:02}"] for t in plan["tickets"]]
-            stake = 100 * len(pairs)
-            payout = sum(value for _, value in pairs)
-            outcomes[label] = {
-                "stakeYen": stake, "payoutYen": payout, "hits": sum(hit for hit, _ in pairs),
-                "returnPct": 100 * payout / stake if stake else None,
-                "torigami": 0 < payout < stake, "skipped": not pairs,
-            }
+            outcomes[label] = evaluate_tickets(plan["tickets"], payouts)
         report["groups"][name] = outcomes
+    if race_id is not None:
+        report["rankedTicketCounts"] = {}
+        for name in ("probabilityCards", "oddsFilteredCards"):
+            if record[name] is None:
+                continue
+            report["rankedTicketCounts"][name] = {
+                model: {
+                    str(count): evaluate_tickets(record[name][model + "/pairRank"]["tickets"][:count], payouts)
+                    for count in (1, 2, 3)
+                }
+                for model in MODELS
+            }
     return report
 
 
@@ -243,11 +276,25 @@ def main():
     date8 = datetime.strptime(args.date, "%Y%m%d").strftime("%Y%m%d")
     if date8 != args.date:
         parser.error("date must use YYYYMMDD")
-    result = settle(ROOT, date8, datetime.now(JST))
-    print("JRA_WIDE_PILOT_SETTLEMENT", result["state"] if result else "noCapture")
-    if result and result["state"] == "settled":
-        atomic(ROOT / "reports" / date8 / SETTLED_NAME,
-               (json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8"))
+    day_path = capture_directory(ROOT, date8)
+    paths = sorted((day_path / RESEARCH_FOLDER).glob("*/" + CAPTURE_NAME))
+    if (day_path / CAPTURE_NAME).is_file():
+        paths.insert(0, day_path / CAPTURE_NAME)
+    failed = []
+    for path in paths:
+        race_id = None if path.parent == day_path else path.parent.name
+        try:
+            result = settle(ROOT, date8, datetime.now(JST), race_id=race_id)
+            print("JRA_WIDE_PILOT_SETTLEMENT", race_id or "daily",
+                  result["state"] if result else "noCapture")
+            if result and result["state"] == "settled":
+                atomic(path.with_name(SETTLED_NAME),
+                       (json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8"))
+        except (ValueError, KeyError, OSError, TypeError) as exc:
+            failed.append(race_id or "daily")
+            print("JRA_WIDE_PILOT_SETTLEMENT_FAILED", race_id or "daily", type(exc).__name__)
+    if failed:
+        raise ValueError("Wide research settlement failed for " + ", ".join(failed))
 
 
 if __name__ == "__main__":

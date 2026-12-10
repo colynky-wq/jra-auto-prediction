@@ -9,7 +9,9 @@ import unittest
 
 from jra_wide_odds_source import parse_wide_page
 from jra_wide_pilot import CAPTURE_NAME, PLAN_KEYS, capture, settle, validate_capture
-from live_bundle_publisher import Outbox
+from live_bundle_publisher import Outbox, PublishError
+from jra_wide_pilot import capture_directory
+from test_jra_wide_odds_source import LABEL
 from test_jra_wide_odds_source import DATE, RACE, RECEIPT, URL, page
 from itertools import combinations
 
@@ -97,6 +99,76 @@ class JRAWidePilotTests(unittest.TestCase):
         capture(self.root, self.race, URL, clock=self.clock, fetch=self.quote)
         (self.day / "WideValidation.json").unlink()
         self.assertEqual(settle(self.root, DATE, NOW_SETTLED), {"state": "awaitingPayout"})
+
+    def test_per_race_captures_two_races_and_keeps_first_bytes(self):
+        first_path = capture_directory(self.root, DATE, RACE) / CAPTURE_NAME
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=self.quote, per_race=True), "verifiedAtDecision")
+        first_bytes = first_path.read_bytes()
+        second_id = "202603030603"
+        for name in (f"all_bet_v1/win/{second_id}.json", f"longshot_top3_v2/{second_id}.json"):
+            copy2(ROOT / "reports" / DATE / name, self.day / name)
+        second_race = json.loads((self.day / "all_bet_v1" / "win" / (second_id + ".json")).read_text())["prediction"]
+        self.now = datetime.fromisoformat("2026-11-23T10:35:00+09:00")
+
+        second_url = URL.replace("2026030602", "2026030603")
+
+        def second_quote(rid, date, **kwargs):
+            self.assertEqual((rid, date), (second_id, DATE))
+            numbers = sorted(h["number"] for h in second_race["horses"])
+            html = page(update="10時34分現在オッズ", label=LABEL.replace("2レース", "3レース"),
+                        pairs=[(a, b, "1000.0", "1100.0") for a, b in combinations(numbers, 2)])
+            html = html.replace("10時15分", "10時45分")
+            quote = parse_wide_page(html, rid, date, numbers, kwargs["clock"]())
+            quote.update(sourceEntryURL=second_url, sourceEntryPageSha256="a" * 64)
+            return quote
+
+        self.assertEqual(capture(self.root, second_race, second_url, clock=self.clock,
+                                 fetch=second_quote, per_race=True), "verifiedAtDecision")
+        second_path = capture_directory(self.root, DATE, second_id) / CAPTURE_NAME
+        self.assertTrue(second_path.is_file())
+        self.now = NOW_SETTLED
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=self.quote, per_race=True), "alreadyFrozenRace")
+        self.assertEqual(first_path.read_bytes(), first_bytes)
+        evaluation = settle(self.root, DATE, self.now, race_id=RACE)
+        self.assertEqual(evaluation["state"], "settled")
+        counts = evaluation["rankedTicketCounts"]["probabilityCards"]["coherentV2"]
+        self.assertEqual([counts[str(k)]["stakeYen"] for k in (1, 2, 3)], [100, 200, 300])
+        self.assertEqual(counts["3"], evaluation["groups"]["probabilityCards"]["coherentV2/pairRank"])
+        self.assertEqual(settle(self.root, DATE, self.now, race_id=second_id)["state"], "settled")
+        self.assertFalse(self.snapshot.exists())
+        outbox = object.__new__(Outbox)
+        outbox.date8, outbox.day = DATE, "2026-11-23"
+        remote_path = f"reports/{DATE}/jra_wide_pilot/{RACE}/{CAPTURE_NAME}"
+        self.assertEqual(outbox.bytes_for_remote(remote_path, first_bytes + b"\n", first_bytes), first_bytes)
+        with self.assertRaises(PublishError):
+            outbox.bytes_for_remote(remote_path.replace(RACE, second_id), first_bytes, None)
+
+    def test_per_race_failed_price_is_preserved_and_pending_payout_is_retryable(self):
+        def fail(*args, **kwargs):
+            raise TimeoutError
+
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=fail, per_race=True), "fetchFailed")
+        path = capture_directory(self.root, DATE, RACE) / CAPTURE_NAME
+        raw = path.read_bytes()
+        self.assertEqual(set(settle(self.root, DATE, NOW_SETTLED, race_id=RACE)["groups"]),
+                         {"probabilityCards"})
+        (self.day / "WideValidation.json").unlink()
+        self.assertEqual(settle(self.root, DATE, NOW_SETTLED, race_id=RACE), {"state": "awaitingPayout"})
+        self.assertEqual(path.read_bytes(), raw)
+        copy2(ROOT / "reports" / DATE / "WideValidation.json", self.day / "WideValidation.json")
+        self.assertEqual(settle(self.root, DATE, NOW_SETTLED, race_id=RACE)["state"], "settled")
+
+    def test_per_race_late_response_cannot_create_snapshot(self):
+        def late(*args, **kwargs):
+            self.now += timedelta(minutes=3)
+            return self.quote_with_original_clock(*args, **kwargs)
+
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=late, per_race=True), "deadlineMissed")
+        self.assertFalse((capture_directory(self.root, DATE, RACE) / CAPTURE_NAME).exists())
 
 
 if __name__ == "__main__":
