@@ -1,0 +1,112 @@
+name: KeibaAI Dec 12 Result-only Recovery
+# One-off result receipts only; never run predictions or modify frozen inputs.
+on:
+  pull_request:
+    paths: ['.github/workflows/keibaai-result-recovery-20261212.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/keibaai-result-recovery-20261212.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && 'keibaai-dec12-recovery-ci' || 'keibaai-live-result-sync-20261107' }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install 'PyYAML==6.0.2'
+      - run: |
+          python - <<'PY'
+          import yaml, subprocess
+          from pathlib import Path
+          d=yaml.load(Path('.github/workflows/keibaai-result-recovery-20261212.yml').read_text(), Loader=yaml.BaseLoader)
+          j=d['jobs']['recover']
+          assert j['if']=="github.event_name == 'push'"
+          assert j['env']['KEIBAAI_RESULT_DATE']=='20261212'
+          assert 'keibaai-live-result-sync-20261107' in d['concurrency']['group']
+          for s in j['steps']:
+              if 'run' in s: subprocess.run(['bash','-n'],input=s['run'],text=True,check=True)
+          PY
+  recover:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    env:
+      KEIBAAI_RESULT_DATE: '20261212'
+      KEIBAAI_RESULT_OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check bounded night-only recovery window
+        id: window
+        shell: bash
+        run: |
+          now=$(TZ=Asia/Tokyo date +%Y%m%d%H%M)
+          if [[ "$now" < 202612121800 || "$now" > 202612130430 ]]; then
+            echo 'active=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Recovery window closed; do not compete with next race day.'
+          else
+            echo 'active=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.window.outputs.active == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        if: steps.window.outputs.active == 'true'
+        with:
+          python-version: '3.13'
+      - if: steps.window.outputs.active == 'true'
+        run: pip install -r production/requirements.txt 'requests==2.32.5' 'beautifulsoup4==4.13.4' 'lxml==6.0.2'
+      - name: Collect and publish independently confirmed results only
+        if: steps.window.outputs.active == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          now=$(TZ=Asia/Tokyo date +%Y%m%d%H%M)
+          if [[ "$now" < 202612121800 || "$now" > 202612130430 ]]; then
+            echo '::notice::Recovery window closed after setup.'
+            exit 0
+          fi
+          git config user.name 'KeibaAI GitHub Actions'
+          git config user.email 'keibaai@users.noreply.github.com'
+          mkdir -p "$KEIBAAI_RESULT_OUTBOX"
+          name="keibaai-result-outbox-$KEIBAAI_RESULT_DATE"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [[ -n "$previous" && "$previous" != "$GITHUB_RUN_ID" ]]; then
+            gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$KEIBAAI_RESULT_OUTBOX"
+          fi
+          python production/result_publication_outbox.py --date "$KEIBAAI_RESULT_DATE" --outbox "$KEIBAAI_RESULT_OUTBOX" --attempts 2
+          git fetch --no-tags origin main
+          git reset --hard origin/main
+          build_rc=0
+          timeout 15m python -u production/build_result_data_live.py || build_rc=$?
+          python production/result_publication_outbox.py --date "$KEIBAAI_RESULT_DATE" --outbox "$KEIBAAI_RESULT_OUTBOX"
+          bash production/publish_aligned_audit_from_main.sh
+          git fetch --no-tags origin main
+          python - <<'PY'
+          import json, subprocess
+          def read(p): return json.loads(subprocess.check_output(['git','show','origin/main:'+p]))
+          expected={r['raceID'] for r in read('reports/20261212/PaceRecordingSchedule.json')['races']}
+          actual={r['raceID'] for r in read('reports/20261212/ResultData.json')}
+          print('RESULT_RECOVERY_COVERAGE',len(expected),len(expected & actual),sorted(expected-actual),flush=True)
+          if expected-actual: raise SystemExit('Some scheduled results remain unverified')
+          PY
+          test "$build_rc" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.window.outputs.active == 'true'
+        with:
+          name: keibaai-result-outbox-20261212
+          path: ${{ runner.temp }}/keibaai-result-outbox/
+          if-no-files-found: ignore
+          retention-days: 14
