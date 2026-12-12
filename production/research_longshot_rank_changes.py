@@ -61,7 +61,7 @@ def past_surprises(history, entries):
     return combined[["レースID","馬番",*EXTRA]]
 
 
-def build_panel(args):
+def build_panel(args, *, first_year=2019):
     if hashlib.sha256(args.history.read_bytes()).hexdigest() != HISTORY_SHA:
         raise ValueError("history changed")
     history = pd.read_parquet(args.history)
@@ -75,7 +75,7 @@ def build_panel(args):
     dogs = horses[horses.dog].copy()
     dogs["year"] = dogs["日付"].dt.year
     panels = []
-    for year in range(2019,2027):
+    for year in range(first_year,2027):
         sample = dogs[dogs.year.le(year)]
         old = rank_dogs(sample,r,year-1)
         new = rank_dogs(sample,r,year-1,extra=EXTRA)
