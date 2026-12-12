@@ -63,7 +63,7 @@ jobs:
           OPENBLAS_NUM_THREADS: '2'
         run: python production/research_longshot_wide_joint.py --coherent --odds-replay --portfolio-selection --portfolio-calibration --portfolio-four-way
       - name: Attribute returns and compare fixed ticket counts
-        run: python production/research_wide_return_attribution.py --tickets research/model_candidates/longshot_wide_portfolio_t10/tickets_t10.csv --output research/model_candidates/longshot_wide_return_attribution/research.json
+        run: python production/research_wide_return_attribution.py --tickets research/model_candidates/longshot_wide_portfolio_t10/tickets_t10_settled.csv --output research/model_candidates/longshot_wide_return_attribution/research.json
       - uses: actions/upload-artifact@v4
         with:
           name: longshot-wide-joint-research
