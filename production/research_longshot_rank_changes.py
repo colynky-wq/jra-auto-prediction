@@ -61,7 +61,16 @@ def past_surprises(history, entries):
     return combined[["レースID","馬番",*EXTRA]]
 
 
-def build_panel(args, *, first_year=2019):
+def rank_band(sample, races, cutoff, limit):
+    band = sample[sample["単勝オッズ"].lt(limit) & sample.id.map(races.dogs).ge(3)]
+    fields = band.groupby("id").agg(day=("日付","first"), y=("win","sum"),
+                                   full=("market","sum"), size=("id","size"))
+    # Only races with competing candidates identify the within-band order.
+    fields.loc[fields["size"].lt(2), "y"] = 0
+    return rank_dogs(band, fields, cutoff).ai
+
+
+def build_panel(args, *, first_year=2019, band_limit=None):
     if hashlib.sha256(args.history.read_bytes()).hexdigest() != HISTORY_SHA:
         raise ValueError("history changed")
     history = pd.read_parquet(args.history)
@@ -85,7 +94,11 @@ def build_panel(args, *, first_year=2019):
         for model in ("prior","adjusted"):
             if not np.allclose(test.groupby("id")[model].sum(), r.raw.reindex(sorted(test.id.unique()))):
                 raise ValueError("inconsistent outsider probability mass")
-        panels.append(test[["id","日付","year","number","win","yen","odds","market","prior","adjusted"]])
+        columns = ["id","日付","year","number","win","yen","odds","market","prior","adjusted"]
+        if band_limit is not None:
+            test["specialist"] = rank_band(sample, r, year-1, band_limit)
+            columns.append("specialist")
+        panels.append(test[columns])
     d = pd.concat(panels,ignore_index=True).rename(columns={"日付":"day"})
     later = d.day.gt(history["日付"].max())
     if d.loc[later,"id"].nunique()!=77 or set(d.loc[later,"id"])!=set(races.index[races.dogs>=3]):
