@@ -1,22 +1,22 @@
 # Market-anchored prospective first-T10 research
 
-Status: insufficient_future_evidence
-Audit: 2026-12-12T20:06:29+09:00
+Status: prospective_descriptive_only
+Audit: 2026-12-12T21:00:01+09:00
 First-frozen market snapshots: 102
-Matched market-calibrated: 83
-Matched history-augmented: 83
+Matched market-calibrated: 100
+Matched history-augmented: 100
 Expected aligned formal captures: 102
 Missing market-anchor shadows: 0
 Candidate capture coverage: 100.0%
 
 | Event | Strategy | Paired Races | Formal AI Brier | T10 Market Brier | Candidate Brier | Candidate - AI | Race CI 95% |
 |---|---|---:|---:|---:|---:|---:|---|
-| win | marketCalibrated | 83 | 0.06047571692832469 | 0.06074586100496696 | 0.06075700609487144 | 0.00028129 | [-9.265e-05, 0.00063736] |
-| win | historyAugmented | 83 | 0.06047571692832469 | 0.06074586100496696 | 0.0607641091890047 | 0.00028839 | [-6.82e-05, 0.00062814] |
-| top2 | marketCalibrated | 83 | 0.1013948031120916 | 0.1012814500607092 | 0.10127936405287327 | -0.00011544 | [-0.00130037, 0.00103545] |
-| top2 | historyAugmented | 83 | 0.1013948031120916 | 0.1012814500607092 | 0.10129035063410372 | -0.00010445 | [-0.00121787, 0.00099236] |
-| top3 | marketCalibrated | 83 | 0.13506549159851897 | 0.13578157465033755 | 0.13609976724662876 | 0.00103428 | [-0.0012004, 0.00349721] |
-| top3 | historyAugmented | 83 | 0.13506549159851897 | 0.13578157465033755 | 0.13598656247867036 | 0.00092107 | [-0.00123419, 0.00325028] |
+| win | marketCalibrated | 100 | 0.061140550623373924 | 0.061374045461456986 | 0.0614171727503797 | 0.00027662 | [-7.624e-05, 0.00061599] |
+| win | historyAugmented | 100 | 0.061140550623373924 | 0.061374045461456986 | 0.061418163554172976 | 0.00027761 | [-4.507e-05, 0.00059795] |
+| top2 | marketCalibrated | 100 | 0.10226327601196969 | 0.10234190693539524 | 0.10239546897754655 | 0.00013219 | [-0.00102914, 0.00132969] |
+| top2 | historyAugmented | 100 | 0.10226327601196969 | 0.10234190693539524 | 0.10239594713072854 | 0.00013267 | [-0.00095716, 0.00125929] |
+| top3 | marketCalibrated | 100 | 0.13588288788693936 | 0.13663627180453433 | 0.13699945770675834 | 0.00111657 | [-0.00096684, 0.00319532] |
+| top3 | historyAugmented | 100 | 0.13588288788693936 | 0.13663627180453433 | 0.13686534555987742 | 0.00098246 | [-0.001019, 0.00300047] |
 
 A numeric improvement is not proof of a generalizable advantage.
 Model adoption and bets remain disabled.

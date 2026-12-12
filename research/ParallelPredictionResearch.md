@@ -1,16 +1,16 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-12T20:06:29+09:00
+Source strict audit: 2026-12-12T21:00:01+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification
 - Verified aligned races: 230
-- Independently matched races: 207
-- Remaining matched races for the 300-R research gate: 93
+- Independently matched races: 224
+- Remaining matched races for the 300-R research gate: 76
 - Formal capture misses: 81
 - Outstanding quality issues: 89
-- Pending selected settlements: 8
+- Pending selected settlements: 3
 
 ## Track 2: Fixed historical probability diagnostics
 Scored races (within registered first 200 only): 195
@@ -28,14 +28,14 @@ These historical scores are not evidence that any new model improves future bets
 
 ## Track 3: Prospectively frozen candidate validation
 - Immutable T-10 shadow records: 126
-- Independently result-matched shadows: 104
+- Independently result-matched shadows: 121
 - Current evidence status: prospective_descriptive_only
 - 100 prospective matched races is only a descriptive review milestone.
 | Event | Paired races | Market Brier | 25%-AI Brier | 50%-AI Brier | Existing AI Brier |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| win | 104 | 0.06110724 | 0.06105898 | 0.06101633 | 0.0609479 |
-| top2 | 104 | 0.10056507 | 0.10057998 | 0.1006299 | 0.10083477 |
-| top3 | 104 | 0.13321316 | 0.13297249 | 0.13289961 | 0.1332572 |
+| win | 121 | 0.06157562 | 0.06153114 | 0.0614922 | 0.06143101 |
+| top2 | 121 | 0.10154213 | 0.10150996 | 0.10151408 | 0.1016312 |
+| top3 | 121 | 0.13428037 | 0.13400201 | 0.13389363 | 0.13418679 |
 
 Do not infer profitability or promote a model from these descriptive comparisons.
 Audit quality issues remain visible; the 300-R beta gate is separate.
