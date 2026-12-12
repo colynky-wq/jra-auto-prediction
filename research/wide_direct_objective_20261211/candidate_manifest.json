@@ -1,0 +1,34 @@
+{
+  "version": "wide-hit-return-challenger-v1-20261211",
+  "researchOnly": true,
+  "productionEnabled": false,
+  "liveCaptureConnected": false,
+  "autoBetEnabled": false,
+  "prospectiveRecords": 0,
+  "probabilityModel": "coherentV2",
+  "probabilityModelPath": "research/model_candidates/wide_jra_pilot_v1/models.json",
+  "probabilityModelSHA256": "7ad2d888ca48d8c817342eceb7541ed817b66ab39974b522b6d68c686e9887f4",
+  "sourceMainCommit": "e885c3767dae8cbdd7808b50881c4f6e69920d6f",
+  "stakePerTicketYen": 100,
+  "counts": [
+    2,
+    3
+  ],
+  "realQuoteReplayCounts": [
+    3
+  ],
+  "objective": "maximum expected payout at quoted lower Wide odds",
+  "constraints": [
+    "any-hit probability >= probability-ranked baseline at the same ticket count",
+    "expected lower-odds payout >= the same baseline",
+    "marginal probability times lower odds >= 1 per ticket",
+    "lower odds >= ticket count per ticket"
+  ],
+  "evidence": "one retrospective fresh-price pilot replay; no realized improvement demonstrated",
+  "codeSHA256": {
+    "production/wide_hit_return_challenger.py": "d354c3d0d9dc90a854f82fb1d9bd967bb74ad819ae2930206fd278b7b0e26186",
+    "production/research_wide_hit_return_replay.py": "afd0732062ca40d84fcb9f647905686ac9de066e80ef73dab870288ef9bad229"
+  },
+  "asOf": "2026-12-11",
+  "followUp": "2026-12-12 research integration in this change. See README and review_20261212.json."
+}
