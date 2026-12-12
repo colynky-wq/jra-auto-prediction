@@ -56,7 +56,7 @@ def published(roots,receipts):
         raise ValueError("missing pilot inputs")
 
 
-def review(args):
+def frozen_inputs(args):
     payouts = {p["raceID"]:p for p in read(args.output/"win_payments.json")}
     races, runners, entries = {}, [], []
     inputs = list(audited(args.book))+list(published(args.pilot,args.receipts))
@@ -89,12 +89,17 @@ def review(args):
         runners.append(group)
     if payouts or len(races)!=79:
         raise ValueError("unexpected pre-race sample")
-    actual = pd.concat(runners,ignore_index=True)
-    frame = cards(actual,pd.DataFrame.from_dict(races,orient="index"))
+    return (pd.concat(runners,ignore_index=True),pd.DataFrame.from_dict(races,orient="index"),
+            pd.concat(entries,ignore_index=True))
+
+
+def review(args):
+    actual,races,entries = frozen_inputs(args)
+    frame = cards(actual,races)
     if hashlib.sha256(args.history.read_bytes()).hexdigest()!=HISTORY_SHA:
         raise ValueError("history mismatch")
     history = pd.read_parquet(args.history)
-    horses,r = race_features(prior_features(history,pd.concat(entries,ignore_index=True)))
+    horses,r = race_features(prior_features(history,entries))
     probability_models(horses,r)
     d = rank_dogs(horses,r)
     later = d[d.id.isin(frame.index)].drop(columns="yen")

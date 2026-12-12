@@ -156,11 +156,11 @@ def probability_models(h,r, cutoff=2023):
     print("power, threshold", power, threshold)
 
 
-def rank_dogs(h,r, cutoff=2023):
+def rank_dogs(h,r, cutoff=2023, *, extra=()):
     d = h[h.dog].copy()
     train = d.id.isin(r.index[r.day.dt.year.le(cutoff) & r.y.eq(1)]).to_numpy()
     d["price"] = np.log(d.market)
-    x = standardize(d,train,["price"]+RUNNER)
+    x = standardize(d,train,["price"]+RUNNER+list(extra))
     group,ids = pd.factorize(d.id)
     def probabilities(scores):
         peaks = np.full(len(ids),-np.inf)
