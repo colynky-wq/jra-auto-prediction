@@ -1,0 +1,22 @@
+name: KeibaAI Wide Ticket Robustness Tests
+on:
+  pull_request:
+    paths:
+      - 'production/research_wide_ticket_robustness.py'
+      - 'production/test_research_wide_ticket_robustness.py'
+      - 'research/wide_ticket_robustness_20261211/**'
+      - '.github/workflows/keibaai-wide-ticket-robustness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install pandas numpy
+      - run: python production/test_research_wide_ticket_robustness.py -v
