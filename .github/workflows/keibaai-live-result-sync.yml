@@ -1,11 +1,18 @@
 name: KeibaAI Live Result Sync
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/keibaai-live-result-sync.yml'
+  workflow_run:
+    workflows: ['KeibaAI Live Permanent']
+    types: [completed]
+    branches: [main]
   push:
     branches:
       - main
     paths:
-      - '.github/workflows/keibaai-live-result-sync.yml'
+      # Workflow-only fixes are verified on PR; merging them must not start a live collection.
       - 'production/all_bet_recommendation_shadow.py'
       - 'production/test_all_bet_recommendation_shadow.py'
       - 'production/build_bet_research_data.py'
@@ -49,11 +56,52 @@ permissions:
 concurrency:
   # Allow the corrected result publisher to run without waiting for an old
   # four-hour runner whose job definition cannot be updated mid-flight.
-  group: keibaai-live-result-sync-20261107
+  group: ${{ github.event_name == 'pull_request' && format('keibaai-result-sync-pr-{0}', github.event.pull_request.number) || 'keibaai-live-result-sync-20261107' }}
   cancel-in-progress: false
 
 jobs:
+  verify-trigger:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install 'PyYAML==6.0.2'
+      - name: Check trusted post-monitor result route without external collection
+        run: |
+          python - <<'PY'
+          import yaml, subprocess
+          from pathlib import Path
+          d=yaml.load(Path('.github/workflows/keibaai-live-result-sync.yml').read_text(), Loader=yaml.BaseLoader)
+          assert d['on']['workflow_run']['workflows']==['KeibaAI Live Permanent']
+          assert d['on']['workflow_run']['types']==['completed']
+          assert '.github/workflows/keibaai-live-result-sync.yml' not in d['on']['push']['paths']
+          assert 'keibaai-result-sync-pr-' in d['concurrency']['group']
+          job=d['jobs']['sync-results']
+          assert "github.event_name != 'pull_request'" in job['if']
+          assert 'head_repository.full_name == github.repository' in job['if']
+          assert "head_branch == 'main'" in job['if']
+          assert "conclusion != 'cancelled'" in job['if']
+          for step in job['steps']:
+              if step.get('shell')=='bash' and 'run' in step:
+                  subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          runtime=next(x for x in job['steps'] if x.get('id')=='runtime')
+          assert 'MONITOR_STARTED_AT' in runtime['env'] and 'date -d "$MONITOR_STARTED_AT"' in runtime['run']
+          assert 'minutes=\'180\'' in runtime['run']
+          PY
   sync-results:
+    if: >-
+      ${{ github.event_name != 'pull_request' &&
+          (github.event_name != 'workflow_run' ||
+           (github.event.workflow_run.head_repository.full_name == github.repository &&
+            github.event.workflow_run.head_branch == 'main' &&
+            (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
+            github.event.workflow_run.conclusion != 'cancelled')) }}
     name: Continuously publish results and forward validation
     runs-on: ubuntu-24.04
     timeout-minutes: 345
@@ -119,10 +167,13 @@ jobs:
         shell: bash
         env:
           REQUESTED_RESULT_DATE: ${{ inputs.target_date }}
+          MONITOR_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then
             minutes='${{ github.event.inputs.max_minutes }}'
+          elif [ "${{ github.event_name }}" = 'workflow_run' ]; then
+            minutes='180'
           elif [ "${{ github.event_name }}" = 'push' ]; then
             minutes='35'
           elif [ "${{ github.event.schedule }}" = '45 23 * * *' ]; then
@@ -140,6 +191,12 @@ jobs:
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
           # Keep one JST target per session; delayed evening runs may cross midnight.
           target_date="${REQUESTED_RESULT_DATE:-$(TZ=Asia/Tokyo date +%Y%m%d)}"
+          if [ "${{ github.event_name }}" = 'workflow_run' ]; then
+            # Preserve the source monitor's JST day even if the backup runner
+            # is queued until after midnight. This route collects results only.
+            test -n "$MONITOR_STARTED_AT"
+            target_date=$(TZ=Asia/Tokyo date -d "$MONITOR_STARTED_AT" +%Y%m%d)
+          fi
           if ! [[ "$target_date" =~ ^[0-9]{8}$ ]] || ! TZ=Asia/Tokyo date -d "${target_date:0:4}-${target_date:4:2}-${target_date:6:2}" +%Y%m%d >/dev/null; then
             echo 'Invalid target date' >&2
             exit 2
