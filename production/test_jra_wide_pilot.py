@@ -6,6 +6,9 @@ from pathlib import Path
 from shutil import copy2
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from formal_portfolio_capture import digest
+from jra_wide_pilot import SHADOW
 
 from jra_wide_odds_source import parse_wide_page
 from jra_wide_pilot import CAPTURE_NAME, PLAN_KEYS, capture, settle, validate_capture
@@ -169,6 +172,66 @@ class JRAWidePilotTests(unittest.TestCase):
         self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
                                  fetch=late, per_race=True), "deadlineMissed")
         self.assertFalse((capture_directory(self.root, DATE, RACE) / CAPTURE_NAME).exists())
+
+    def test_shadow_is_frozen_before_results_and_settled_with_same_budget(self):
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=self.quote, per_race=True), "verifiedAtDecision")
+        path = capture_directory(self.root, DATE, RACE) / CAPTURE_NAME
+        raw = path.read_bytes()
+        record = validate_capture(json.loads(raw), self.race["raceDate"])
+        with patch("jra_wide_pilot.hit_return_cards", side_effect=AssertionError):
+            settled = settle(self.root, DATE, NOW_SETTLED, race_id=RACE)
+        for count in ("2", "3"):
+            card = record[SHADOW]["cards"][count]
+            self.assertEqual(card["state"], "selected")
+            for label in ("baseline", "challenger"):
+                self.assertEqual(settled[SHADOW][count][label]["stakeYen"], int(count) * 100)
+        self.assertEqual(settled[SHADOW]["3"]["baseline"],
+                         settled["groups"]["oddsFilteredCards"]["coherentV2/pairRank"])
+        self.assertEqual(path.read_bytes(), raw)
+        record[SHADOW]["cards"]["3"]["challenger"]["stakeYen"] = 400
+        record.pop("fingerprint")
+        record["fingerprint"] = digest(record)
+        with self.assertRaisesRegex(ValueError, "invalid research card"):
+            validate_capture(record, self.race["raceDate"])
+
+    def test_optional_failure_keeps_original_capture(self):
+        with patch("jra_wide_pilot.hit_return_cards", side_effect=ValueError):
+            state = capture(self.root, self.race, URL, clock=self.clock, fetch=self.quote, per_race=True)
+        self.assertEqual(state, "verifiedAtDecision")
+        path = capture_directory(self.root, DATE, RACE) / CAPTURE_NAME
+        self.assertNotIn(SHADOW, json.loads(path.read_text()))
+        self.assertEqual(settle(self.root, DATE, NOW_SETTLED, race_id=RACE)["state"], "settled")
+
+    def test_time_reserve_bypasses_shadow(self):
+        def near_deadline(*args, **kwargs):
+            result = self.quote(*args, **kwargs)
+            self.now = datetime.fromisoformat("2026-11-23T10:06:58+09:00")
+            return result
+        with patch("jra_wide_pilot.hit_return_cards") as selector:
+            state = capture(self.root, self.race, URL, clock=self.clock, fetch=near_deadline, per_race=True)
+        self.assertEqual(state, "verifiedAtDecision")
+        selector.assert_not_called()
+
+    def test_review_keeps_replay_and_unpaid_captures_separate(self):
+        from research_wide_hit_return_review import review
+        capture(self.root, self.race, URL, clock=self.clock, fetch=self.quote, per_race=True)
+        path = capture_directory(self.root, DATE, RACE) / CAPTURE_NAME
+        report = review(self.root, DATE, NOW_SETTLED)["summary"]
+        self.assertEqual(report["preRace"]["3"]["settled"], 1)
+        self.assertEqual(report["replay"]["3"]["records"], 0)
+        original = json.loads(path.read_text())
+        del original[SHADOW], original["fingerprint"]
+        original["fingerprint"] = digest(original)
+        path.write_text(json.dumps(original))
+        replay = review(self.root, DATE, NOW_SETTLED)["summary"]
+        self.assertEqual(replay["preRace"]["3"]["records"], 0)
+        self.assertEqual(replay["replay"]["3"], report["preRace"]["3"])
+        (self.day / "WideValidation.json").unlink()
+        pending = review(self.root, DATE, NOW_SETTLED)["summary"]["replay"]["2"]
+        self.assertEqual(pending["pending"], 1)
+        self.assertIsNone(pending["challenger"]["returnPct"])
+        self.assertIsNone(pending["baseline"]["hitPct"])
 
 
 if __name__ == "__main__":

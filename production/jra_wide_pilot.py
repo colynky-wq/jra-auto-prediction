@@ -33,6 +33,8 @@ RESEARCH_FOLDER = "jra_wide_pilot"
 MODEL_PATH = ROOT / "research/model_candidates/wide_jra_pilot_v1/models.json"
 MODEL_SHA256 = "7ad2d888ca48d8c817342eceb7541ed817b66ab39974b522b6d68c686e9887f4"
 PLAN_KEYS = {f"{model}/{policy}" for model in MODELS for policy in POLICIES}
+SHADOW = "wideHitReturnV1"
+SHADOW_SHA = "d354c3d0d9dc90a854f82fb1d9bd967bb74ad819ae2930206fd278b7b0e26186"
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="jra-wide-pilot")
 
 
@@ -54,6 +56,48 @@ def public_cards(cards, numbers):
         }
         for (model, policy), (chance, tickets) in cards.items()
     }
+
+
+def hit_return_cards(field, numbers, model, odds):
+    from research_longshot_wide_coherent import outcome_probabilities
+    from wide_hit_return_challenger import optimize
+    if hashlib.sha256(Path(__file__).with_name("wide_hit_return_challenger.py").read_bytes()).hexdigest() != SHADOW_SHA:
+        raise ValueError("unexpected research selector version")
+    mass = outcome_probabilities(field, model)
+    lower = [odds[tuple(pair)][0] for pair in numbers]
+    return {"selectorSha256": SHADOW_SHA, "cards": {
+        str(k): optimize(field.edges, mass, numbers, field.candidate_edges, lower, count=k)
+        for k in (2, 3)
+    }}
+
+
+def validate_shadow(shadow, filtered, odds):
+    if shadow["selectorSha256"] != SHADOW_SHA or set(shadow["cards"]) != {"2", "3"}:
+        raise ValueError("incorrect research selector identity")
+    for key, card in shadow["cards"].items():
+        count = int(key)
+        if card["state"] == "skip":
+            if card["eligiblePairs"] >= count or "challenger" in card or "baseline" in card:
+                raise ValueError("invalid skip")
+        elif card["state"] == "selected" and card["eligiblePairs"] >= count:
+            for mode in ("baseline", "challenger"):
+                plan = card[mode]
+                pairs = [tuple(pair) for pair in plan["pairs"]]
+                if (len(pairs) != count or len(set(pairs)) != count
+                        or any(pair not in odds or odds[pair][0] < count for pair in pairs)
+                        or plan["stakeYen"] != 100 * count
+                        or not 0 <= plan["probabilityAnyHit"] <= 1
+                        or not math.isfinite(plan["expectedLowerPayoutYen"])):
+                    raise ValueError("invalid research card")
+            for metric in ("probabilityAnyHit", "expectedLowerPayoutYen"):
+                if card["challenger"][metric] < card["baseline"][metric]:
+                    raise ValueError("research floor violated")
+        else:
+            raise ValueError("unknown research decision")
+    original = filtered["coherentV2/pairRank"]["tickets"]
+    reference = shadow["cards"]["3"].get("baseline", {}).get("pairs", [])
+    if sorted(reference) != sorted([[t["a"], t["b"]] for t in original]):
+        raise ValueError("research reference differs from the original three tickets")
 
 
 def validate_capture(record, day):
@@ -95,6 +139,10 @@ def validate_capture(record, day):
                     or not math.isfinite(plan["probabilityAnyHit"]) or not 0 <= plan["probabilityAnyHit"] <= 1
                     or any(not math.isfinite(t["probability"]) or not 0 <= t["probability"] <= 1 for t in tickets)):
                 raise ValueError("invalid frozen Wide research plan")
+    if SHADOW in record:
+        if quote is None:
+            raise ValueError("research card requires a verified quote")
+        validate_shadow(record[SHADOW], record["oddsFilteredCards"], prices(quote))
     return record
 
 
@@ -175,6 +223,20 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST),
                 quote, age, filtered = None, None, None
                 status, reason = "quoteInvalid", str(exc)
 
+        # Optional paired study, only within the existing pilot. Reserve time
+        # for the original first write and recheck freshness after computation.
+        shadow = None
+        if per_race and quote is not None:
+            expires = stamp(quote["freshnessEvidence"]["sourceUpdatedAtJST"]) + MAX_AGE
+            if min(expires, deadline) - clock() > timedelta(seconds=5):
+                try:
+                    proposed = hit_return_cards(field, numbers, models["coherentV2"], odds)
+                    validate_shadow(proposed, filtered, odds)
+                    shadow = proposed
+                except Exception as exc:
+                    print("WIDE_SHADOW_UNAVAILABLE", rid, type(exc).__name__)
+            else:
+                print("WIDE_SHADOW_TIME_RESERVE", rid)
         now = clock()
         if now >= deadline:
             return "deadlineMissed"
@@ -192,6 +254,8 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST),
             "officialWide": quote, "quoteStatus": status, "quoteReason": reason,
             "quoteAgeSeconds": age, "oddsFilteredCards": filtered,
         }
+        if shadow is not None and quote is not None:
+            record[SHADOW] = shadow
         record["fingerprint"] = digest(record)
         validate_capture(record, day)
         if quote is not None:
@@ -266,6 +330,15 @@ def settle(root, date8, now, *, race_id=None):
                 }
                 for model in MODELS
             }
+    if SHADOW in record:
+        report[SHADOW] = {}
+        for count, card in record[SHADOW]["cards"].items():
+            comparison = {"state": card["state"]}
+            if card["state"] == "selected":
+                for label in ("baseline", "challenger"):
+                    tickets = [{"a": a, "b": b} for a, b in card[label]["pairs"]]
+                    comparison[label] = evaluate_tickets(tickets, payouts)
+            report[SHADOW][count] = comparison
     return report
 
 
