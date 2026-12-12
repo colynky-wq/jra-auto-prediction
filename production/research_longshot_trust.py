@@ -39,12 +39,12 @@ def conflicts(d):
     return frame
 
 
-def predict(train, test):
+def predict(train, test, *, features=FEATURES):
     if train.day.max() >= test.day.min():
         raise ValueError("training must precede evaluation")
     frame = pd.concat([train, test])
     mask = np.arange(len(frame)) < len(train)
-    z = standardize(frame, mask, FEATURES)
+    z = standardize(frame, mask, list(features)) if features else np.empty((len(frame), 0))
     x = np.column_stack([np.ones(len(frame)), z])
     offset = logit(frame.prior.to_numpy())
     y = train.win.to_numpy()
