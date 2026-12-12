@@ -149,6 +149,8 @@ jobs:
     if: github.event_name == 'push' || needs.race_day.outputs.has_races == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    outputs:
+      handoff_required: ${{ steps.session.outputs.handoff_required }}
     steps:
       - name: Checkout lightweight startup guard
         uses: actions/checkout@v5
@@ -270,6 +272,7 @@ jobs:
         env:
           KEIBAAI_LIVE_DATE: ${{ needs.race_day.outputs.target_date }}
           KEIBAAI_LIVE_MODE: 'live'
+          KEIBAAI_CHAIN_PHASE: ${{ (github.event_name == 'schedule' || inputs.watchdog_date != '') && 'first' || '' }}
           KEIBAAI_LIVE_RACE_ID: ''
           KEIBAAI_LIVE_MAX_MINUTES: ${{ steps.runtime_final.outputs.minutes }}
           KEIBAAI_LIVE_POLL_SECONDS: '10'
@@ -300,6 +303,134 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: keibaai-live-outbox-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/keibaai-live-outbox/state.json
+            ${{ runner.temp }}/keibaai-live-outbox/blobs
+          if-no-files-found: ignore
+          retention-days: 14
+
+
+  monitor_handoff:
+    name: Continue live monitoring in same workflow
+    needs: [race_day, monitor]
+    if: needs.monitor.result == 'success' && needs.monitor.outputs.handoff_required == 'true' && needs.race_day.outputs.has_races == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout lightweight startup guard
+        uses: actions/checkout@v5
+        with:
+          path: startup-guard
+          sparse-checkout: |
+            /.github/scripts/keibaai-race-day-check.sh
+            /production/live_session_slots.py
+          sparse-checkout-cone-mode: false
+
+      - name: Select bounded JST session slot before expensive setup
+        id: runtime
+        if: github.event_name != 'push' && needs.race_day.outputs.has_races == 'true'
+        env:
+          KEIBAAI_EVENT_NAME: ${{ github.event_name }}
+          KEIBAAI_EVENT_SCHEDULE: ${{ github.event.schedule }}
+          KEIBAAI_DATE8: ${{ needs.race_day.outputs.target_date }}
+          KEIBAAI_MAX_MINUTES_INPUT: ${{ github.event.inputs.max_minutes }}
+          KEIBAAI_WATCHDOG_DATE: ${{ inputs.watchdog_date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 startup-guard/production/live_session_slots.py --github-output "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: github.event_name == 'push' || (needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true')
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Set up Python
+        if: github.event_name == 'push' || (needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true')
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: production/requirements.txt
+
+      - name: Install dependencies
+        if: github.event_name == 'push' || (needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true')
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r production/requirements.txt
+          pip install 'requests==2.32.5' 'beautifulsoup4==4.13.4'
+
+      - name: Check live monitor imports before starting
+        if: github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true'
+        run: python production/smoke_topk_runtime.py
+
+      - name: Configure git publisher
+        if: github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true'
+        run: |
+          git config user.name 'KeibaAI GitHub Actions'
+          git config user.email 'keibaai@users.noreply.github.com'
+
+      - name: Recheck JST phase cutoff immediately before live worker starts
+        id: runtime_final
+        if: github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime.outputs.active == 'true'
+        env:
+          KEIBAAI_EVENT_NAME: ${{ github.event_name }}
+          KEIBAAI_EVENT_SCHEDULE: ${{ github.event.schedule }}
+          KEIBAAI_DATE8: ${{ needs.race_day.outputs.target_date }}
+          KEIBAAI_MAX_MINUTES_INPUT: ${{ github.event.inputs.max_minutes }}
+          KEIBAAI_WATCHDOG_DATE: ${{ inputs.watchdog_date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Setup, dependency installation, and smoke tests may consume minutes.
+          # Recalculate remaining time to avoid running an expired backup.
+          python production/live_session_slots.py --github-output "$GITHUB_OUTPUT"
+
+      - name: Reject an expired required handoff
+        if: steps.runtime.outputs.active != 'true' || steps.runtime_final.outputs.active != 'true'
+        run: |
+          echo '::error::Required live handoff did not start before the JST cutoff'
+          exit 1
+
+      - name: Monitor races and publish one consistent bundle
+        id: session
+        if: github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime_final.outputs.active == 'true'
+        env:
+          KEIBAAI_LIVE_DATE: ${{ needs.race_day.outputs.target_date }}
+          KEIBAAI_LIVE_MODE: 'live'
+          KEIBAAI_CHAIN_PHASE: 'final'
+          KEIBAAI_LIVE_RACE_ID: ''
+          KEIBAAI_LIVE_MAX_MINUTES: ${{ steps.runtime_final.outputs.minutes }}
+          KEIBAAI_LIVE_POLL_SECONDS: '10'
+          KEIBAAI_LIVE_GRACE_MINUTES: '5'
+          KEIBAAI_ENABLE_JRA_WIN_ODDS_FALLBACK: '1'
+          KEIBAAI_PUBLISH_RACEDATA: 'true'
+          KEIBAAI_CAPTURE_WIDE_ODDS: 'true'
+          # Collect each eligible formal race on the two registered research dates.
+          KEIBAAI_JRA_WIDE_PILOT_DATE: ${{ contains(fromJSON('["20261205","20261212","20261213"]'), needs.race_day.outputs.target_date) && needs.race_day.outputs.target_date || '' }}
+          KEIBAAI_JRA_WIDE_PER_RACE: 'true'
+          KEIBAAI_JRA_TRIO_PILOT_DATE: '20261205'
+          KEIBAAI_CAPTURE_PRERACE: 'true'
+          KEIBAAI_REFRESH_SIGNALS: 'true'
+          KEIBAAI_OUTBOX: ${{ runner.temp }}/keibaai-live-outbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          date8='${{ needs.race_day.outputs.target_date }}'
+          python production/live_bundle_publisher.py --date "$date8" --outbox "$KEIBAAI_OUTBOX" --poll-seconds 10 -- python -u production/resilient_live_entrypoint.py
+
+      - name: Inspect saved odds freshness independently (research only)
+        if: always() && github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime_final.outputs.active == 'true'
+        continue-on-error: true
+        run: python production/odds_freshness_research.py --date "${{ needs.race_day.outputs.target_date }}" --summary-only
+
+      - name: Preserve live outbox for recovery
+        if: always() && github.event_name != 'push' && needs.race_day.outputs.has_races == 'true' && steps.runtime_final.outputs.active == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-live-outbox-${{ github.run_id }}-handoff
           path: |
             ${{ runner.temp }}/keibaai-live-outbox/state.json
             ${{ runner.temp }}/keibaai-live-outbox/blobs
