@@ -77,7 +77,18 @@ def resilient_main() -> None:
     if os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}:
         try:
             from pace_recording_events import save_schedule
-            save_schedule(base.TARGET_DATE8, flat)
+            if any(r.get("_schedule_source") == "jra_programme_provisional" for r in flat):
+                # A planned programme must not become an audited current roster.
+                from jra_programme_schedule import programme_url
+                from prerace_snapshot_runtime import write_once_json
+                path = base.HERE.parent / "reports" / base.TARGET_DATE8 / "JRAProgrammeScheduleProvisional.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if not path.exists():
+                    write_once_json(path, {"researchOnly": True, "formalScheduleVerified": False,
+                        "raceDate": base.TARGET_DATE8, "observedAtJST": base.now_jst().isoformat(),
+                        "sourceURL": programme_url(base.TARGET_DATE8), "races": races})
+            else:
+                save_schedule(base.TARGET_DATE8, flat)
         except Exception as exc:
             print("RECORDING_SCHEDULE_SKIPPED", repr(exc))
 
