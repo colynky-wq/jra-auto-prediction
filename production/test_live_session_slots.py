@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from live_session_slots import choose, JST, CUTOFFS, overnight_standby_seconds, report_session_outcome
+from live_session_slots import choose, JST, CUTOFFS, overnight_standby_seconds, report_session_outcome, planned_handoff_deadline
 
 DAY = "20261115"
 
@@ -130,6 +130,23 @@ class LiveSessionSlotTests(unittest.TestCase):
                 report_session_outcome("final", [], ["race"], output)
             report_session_outcome("final", [], [], output)
             self.assertTrue(output.read_text().endswith("handoff_required=false\n"))
+
+    def test_dec12_handoff_uses_lunch_gap_before_runtime_expiry(self):
+        def dec(hour, minute):
+            return datetime(2026, 12, 12, hour, minute, tzinfo=JST)
+        posts = [dec(9, 45), dec(11, 25), dec(11, 35), dec(12, 5),
+                 dec(13, 5), dec(13, 15), dec(13, 25), dec(16, 25)]
+        # The actual day has closely spaced races through the afternoon;
+        # insert the real intervening posts so no artificial gap is selected.
+        posts += [dec(h, m) for h, m in [(9,55),(10,5),(10,15),(10,25),
+                   (10,35),(10,45),(10,55),(11,5),(12,15),(12,25),
+                   (12,35),(12,45),(12,55),(13,35),(13,45),(13,55),
+                   (14,5),(14,15),(14,25),(14,40),(14,50),(15,0),
+                   (15,15),(15,30),(15,45),(16,0),(16,15)]]
+        self.assertEqual(planned_handoff_deadline(dec(7,33), dec(13,8), posts),
+                         dec(11,35))
+        self.assertEqual(planned_handoff_deadline(dec(12,0), dec(17,30), posts),
+                         dec(17,30))
 
     def test_workflow_chains_serial_workers_without_another_cron(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/keibaai-live-permanent.yml").read_text()
