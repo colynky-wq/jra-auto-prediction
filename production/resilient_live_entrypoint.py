@@ -182,6 +182,10 @@ def resilient_main() -> None:
         "attempts=", attempts, "last_error=", last_error,
     )
 
+    from live_session_slots import report_session_outcome
+    report_session_outcome(os.environ.get("KEIBAAI_CHAIN_PHASE", ""), pending, missed,
+                           os.environ.get("GITHUB_OUTPUT"))
+
 
 # publish.main() calls topk.main(); replace only that orchestration layer while
 # preserving the existing prediction wrapper that publishes RaceData + signals.
