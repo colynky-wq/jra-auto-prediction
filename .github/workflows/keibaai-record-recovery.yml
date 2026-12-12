@@ -1,10 +1,6 @@
 name: KeibaAI Original Record Recovery
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/keibaai-record-recovery.yml'
   workflow_dispatch:
     inputs:
       recover_weekend_results:
@@ -24,7 +20,7 @@ concurrency:
 
 jobs:
   results:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.recover_weekend_results)
+    if: github.event_name == 'workflow_dispatch' && inputs.recover_weekend_results
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -117,7 +113,7 @@ jobs:
           # Recent artifacts plus the original weekend runs located during
           # incident investigation. Only trusted main live workflow artifacts.
           for page in 1 2 3; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page" --jq '.artifacts[] | select(.expired == false and (.name | test("^keibaai-live-outbox-[0-9]+$"))) | .workflow_run.id'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page" --jq '.artifacts[] | select(.expired == false and (.name | test("^keibaai-live-outbox-[0-9]+(-handoff)?$"))) | .workflow_run.id'
           done > "$RECOVERY_ROOT/runs.txt"
           printf '%s\n' 46099141737 46108872192 46122040567 46165167991 46210225113 46221689679 46236849692 >> "$RECOVERY_ROOT/runs.txt"
           sort -un "$RECOVERY_ROOT/runs.txt" -o "$RECOVERY_ROOT/runs.txt"
@@ -128,24 +124,25 @@ jobs:
             if ! jq -e --arg repo "$GITHUB_REPOSITORY" '.head_branch == "main" and .head_repository.full_name == $repo and .status == "completed" and (.event == "schedule" or .event == "workflow_dispatch") and (.path | split("@")[0]) == ".github/workflows/keibaai-live-permanent.yml"' <<< "$meta" >/dev/null; then
               continue
             fi
-            name="keibaai-live-outbox-$id"
-            if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$name"; then
-              continue
-            fi
-            folder="$RECOVERY_ROOT/$id"
-            mkdir -p "$folder"
-            if ! gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$folder"; then
-              failed=1
-              continue
-            fi
-            if [ ! -f "$folder/state.json" ]; then
-              echo "::warning::Original manifest unavailable for $id"
-              failed=1
-              continue
-            fi
-            day=$(jq -r .date8 "$folder/state.json")
-            [[ "$day" =~ ^[0-9]{8}$ ]] || { failed=1; continue; }
-            if [[ "$day" < 20261128 ]]; then continue; fi
-            python production/recover_live_outbox.py --artifact "$folder" || failed=1
+            for name in "keibaai-live-outbox-$id" "keibaai-live-outbox-$id-handoff"; do
+              if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$name"; then
+                continue
+              fi
+              folder="$RECOVERY_ROOT/$name"
+              mkdir -p "$folder"
+              if ! gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$folder"; then
+                failed=1
+                continue
+              fi
+              if [ ! -f "$folder/state.json" ]; then
+                echo "::warning::Original manifest unavailable for $id"
+                failed=1
+                continue
+              fi
+              day=$(jq -r .date8 "$folder/state.json")
+              [[ "$day" =~ ^[0-9]{8}$ ]] || { failed=1; continue; }
+              if [[ "$day" < 20261128 ]]; then continue; fi
+              python production/recover_live_outbox.py --artifact "$folder" || failed=1
+            done
           done < "$RECOVERY_ROOT/runs.txt"
           exit "$failed"
