@@ -96,6 +96,26 @@ def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, wat
     return {"active": True, "minutes": minutes, "reason": "within_phase_window"}
 
 
+def planned_handoff_deadline(now, deadline, posts, formal_early=12):
+    """Prefer a scheduled gap that leaves enough runtime for a second worker.
+
+    Keep the existing deadline if there is no safe gap. No capture timing
+    is changed; only the first worker's planned stop is moved earlier.
+    """
+    posts = sorted(set(posts))
+    if not posts or deadline >= posts[-1]:
+        return deadline
+    earliest = max(now + timedelta(minutes=5),
+                   posts[-1] - timedelta(minutes=MAX_RUNTIME_MINUTES))
+    candidates = []
+    for post, next_post in zip(posts, posts[1:]):
+        next_window = next_post - timedelta(minutes=formal_early)
+        gap = (next_window - post).total_seconds()
+        if earliest <= post < deadline and gap >= 10 * 60:
+            candidates.append((gap, post))
+    return max(candidates)[1] if candidates else deadline
+
+
 def report_session_outcome(phase, pending, missed, output_path=None):
     """Signal a planned handoff; never report a terminal incomplete session as success."""
     if not phase:
