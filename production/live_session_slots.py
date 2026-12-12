@@ -96,6 +96,23 @@ def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, wat
     return {"active": True, "minutes": minutes, "reason": "within_phase_window"}
 
 
+def report_session_outcome(phase, pending, missed, output_path=None):
+    """Signal a planned handoff; never report a terminal incomplete session as success."""
+    if not phase:
+        return
+    if phase not in {"first", "final"}:
+        raise ValueError("invalid chained live session phase")
+    handoff = phase == "first" and bool(pending)
+    if output_path:
+        with Path(output_path).open("a", encoding="utf-8") as stream:
+            stream.write("handoff_required=" + str(handoff).lower() + "\n")
+    if handoff:
+        print("LIVE_HANDOFF_REQUIRED", len(pending), flush=True)
+        return
+    if pending or missed:
+        raise SystemExit(f"LIVE_SESSION_INCOMPLETE pending={len(pending)} missed={len(missed)}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
