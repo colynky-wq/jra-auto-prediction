@@ -11,12 +11,12 @@ KEYS = ["date", "raceID", "a", "b"]
 MODELS = ("market", "coherentV2")
 
 
-def validate(frame):
+def validate(frame, *, allow_missing_payout=False):
     required = set(KEYS + ["model", "policy", "ticket", "pairProbability",
                            "probabilityAnyHit", "hit", "payout"])
     if not required <= set(frame.columns) or frame.empty:
         raise ValueError("complete ticket evidence required")
-    if frame[["raceID", "model", "policy"]].isna().any().any():
+    if frame[KEYS + ["model", "policy", "ticket"]].isna().any().any():
         raise ValueError("missing identity")
     if frame.duplicated(["raceID", "model", "policy", "a", "b"]).any():
         raise ValueError("duplicate pair")
@@ -24,17 +24,22 @@ def validate(frame):
         raise ValueError("unordered pair or ambiguous race day")
     if not frame.hit.map(lambda x: isinstance(x, (bool, np.bool_))).all():
         raise ValueError("boolean hit evidence required")
-    for col in ("payout", "pairProbability", "probabilityAnyHit"):
+    for col in ("pairProbability", "probabilityAnyHit"):
         if not np.isfinite(frame[col]).all():
             raise ValueError("unsettled or invalid values")
-    if (frame.payout.lt(0).any() or frame.payout.mod(1).ne(0).any()
-            or not frame.hit.eq(frame.payout.gt(0)).all()):
+    known = frame.loc[frame.payout.notna()] if allow_missing_payout else frame
+    if not np.isfinite(known.payout).all():
+        raise ValueError("unsettled or invalid values")
+    if (known.payout.lt(0).any() or known.payout.mod(1).ne(0).any()
+            or not known.hit.eq(known.payout.gt(0)).all()):
         raise ValueError("payout / hit mismatch")
     for col in ("pairProbability", "probabilityAnyHit"):
         if not frame[col].between(0, 1).all():
             raise ValueError("invalid probability")
     if set(frame.model) != set(MODELS) or set(frame.policy) != {"pairRank", "maximumAnyHit"}:
         raise ValueError("unexpected fixed candidates")
+    if set(zip(frame.model, frame.policy)) != {(m, p) for m in MODELS for p in ("pairRank", "maximumAnyHit")}:
+        raise ValueError("identical races with all four candidates required")
     support = set(frame.raceID)
     for _, g in frame.groupby(["model", "policy"]):
         grouped = g.groupby("raceID")
@@ -45,7 +50,8 @@ def validate(frame):
         if not grouped.probabilityAnyHit.nunique().eq(1).all():
             raise ValueError("portfolio chance differs within a race")
     reference = frame.groupby(KEYS).agg(n=("payout", "nunique"), h=("hit", "nunique"))
-    if reference.ne(1).any().any():
+    if (reference.n.gt(1).any() or reference.h.ne(1).any()
+            or (not allow_missing_payout and reference.n.ne(1).any())):
         raise ValueError("same ticket has inconsistent outcome")
 
 
@@ -119,13 +125,43 @@ def analyze(frame):
                 ])
 
 
+def analyze_available_settlements(frame):
+    """Validate the whole input, then compare only fully settled shared races.
+
+    Missing payouts are preserved in the original archive, never imputed.
+    Invalid identities, probabilities and conflicting known outcomes remain errors,
+    including in races which are not yet eligible for return attribution.
+    """
+    validate(frame, allow_missing_payout=True)
+    complete = frame.groupby("raceID").payout.transform(lambda p: p.notna().all())
+    settled = frame.loc[complete].copy()
+    excluded = frame.loc[~complete]
+    coverage = {
+        "inputRaces": int(frame.raceID.nunique()),
+        "settledRaces": int(settled.raceID.nunique()),
+        "incompletePayoutRaces": int(excluded.raceID.nunique()),
+        "incompletePayoutRaceIDs": sorted(excluded.raceID.unique().tolist()),
+        "missingPayoutTickets": int(frame.payout.isna().sum()),
+        "excludedTickets": len(excluded),
+        "policy": "all four fixed candidates fully settled on identical races",
+    }
+    if settled.empty:
+        return dict(version="wide-return-attribution-v1", researchOnly=True,
+                    status="awaiting_complete_payout", races=0, days=0,
+                    settlementCoverage=coverage, attribution=None, fixedVariants=[],
+                    interpretation=["No fully settled shared race; return metrics unavailable."])
+    result = analyze(settled)
+    result.update(status="settled_subset", settlementCoverage=coverage)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tickets", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     data = pd.read_csv(args.tickets, dtype={"raceID":str, "date":str})
-    result = analyze(data)
+    result = analyze_available_settlements(data)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)+"\n")
     concise = {k:v for k,v in result.items() if k not in ("interpretation", "fixedVariants")}

@@ -96,6 +96,43 @@ def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, wat
     return {"active": True, "minutes": minutes, "reason": "within_phase_window"}
 
 
+def planned_handoff_deadline(now, deadline, posts, formal_early=12):
+    """Prefer a scheduled gap that leaves enough runtime for a second worker.
+
+    Keep the existing deadline if there is no safe gap. No capture timing
+    is changed; only the first worker's planned stop is moved earlier.
+    """
+    posts = sorted(set(posts))
+    if not posts or deadline >= posts[-1]:
+        return deadline
+    earliest = max(now + timedelta(minutes=5),
+                   posts[-1] - timedelta(minutes=MAX_RUNTIME_MINUTES))
+    candidates = []
+    for post, next_post in zip(posts, posts[1:]):
+        next_window = next_post - timedelta(minutes=formal_early)
+        gap = (next_window - post).total_seconds()
+        if earliest <= post < deadline and gap >= 10 * 60:
+            candidates.append((gap, post))
+    return max(candidates)[1] if candidates else deadline
+
+
+def report_session_outcome(phase, pending, missed, output_path=None):
+    """Signal a planned handoff; never report a terminal incomplete session as success."""
+    if not phase:
+        return
+    if phase not in {"first", "final"}:
+        raise ValueError("invalid chained live session phase")
+    handoff = phase == "first" and bool(pending)
+    if output_path:
+        with Path(output_path).open("a", encoding="utf-8") as stream:
+            stream.write("handoff_required=" + str(handoff).lower() + "\n")
+    if handoff:
+        print("LIVE_HANDOFF_REQUIRED", len(pending), flush=True)
+        return
+    if pending or missed:
+        raise SystemExit(f"LIVE_SESSION_INCOMPLETE pending={len(pending)} missed={len(missed)}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))

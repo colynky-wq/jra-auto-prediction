@@ -84,6 +84,14 @@ def resilient_main() -> None:
     target_date = pd.Timestamp(datetime.strptime(base.TARGET_DATE8, "%Y%m%d").date())
     hist = base.load_history(target_date)
     deadline = base.now_jst() + timedelta(minutes=base.MAX_RUNTIME_MINUTES)
+    if os.environ.get("KEIBAAI_CHAIN_PHASE") == "first":
+        from live_session_slots import planned_handoff_deadline
+        deadline = planned_handoff_deadline(
+            base.now_jst(), deadline,
+            [base.race_post_datetime(base.TARGET_DATE8, r["start_time"]) for r in flat],
+            formal_early=base.WINDOW_EARLY_MINUTES,
+        )
+        print("LIVE_PLANNED_HANDOFF_DEADLINE", deadline.isoformat(), flush=True)
     processed: set[str] = set()
     if os.environ.get("KEIBAAI_PUBLISH_RACEDATA", "").lower() in {"true", "1"}:
         from live_recording_resume import published_race_ids
@@ -181,6 +189,10 @@ def resilient_main() -> None:
         "missed=", sorted(missed), "pending=", pending,
         "attempts=", attempts, "last_error=", last_error,
     )
+
+    from live_session_slots import report_session_outcome
+    report_session_outcome(os.environ.get("KEIBAAI_CHAIN_PHASE", ""), pending, missed,
+                           os.environ.get("GITHUB_OUTPUT"))
 
 
 # publish.main() calls topk.main(); replace only that orchestration layer while

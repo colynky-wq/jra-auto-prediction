@@ -2,8 +2,10 @@
 """No-network regression tests for serialized GitHub Actions live slots."""
 from datetime import datetime, timedelta
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from live_session_slots import choose, JST, CUTOFFS, overnight_standby_seconds
+from live_session_slots import choose, JST, CUTOFFS, overnight_standby_seconds, report_session_outcome, planned_handoff_deadline
 
 DAY = "20261115"
 
@@ -109,6 +111,50 @@ class LiveSessionSlotTests(unittest.TestCase):
         self.assertFalse(run(7, 0, "20261114")["active"])
         self.assertEqual(choose("workflow_dispatch", "", DAY, clock(17, 29),
                                 manual_minutes="120")["minutes"], 120)
+
+    def test_dec12_expiry_requests_same_run_handoff(self):
+        first = datetime(2026, 12, 12, 7, 33, tzinfo=JST)
+        slot = choose("schedule", "15 20 * * 5,6,0", "20261212", first)
+        self.assertEqual(first + timedelta(minutes=slot["minutes"]),
+                         datetime(2026, 12, 12, 13, 8, tzinfo=JST))
+        second = choose("schedule", "15 20 * * 5,6,0", "20261212",
+                        datetime(2026, 12, 12, 13, 12, tzinfo=JST))
+        self.assertEqual(second["minutes"], 258)
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            report_session_outcome("first", list(range(16)), [], output)
+            self.assertEqual(output.read_text(), "handoff_required=true\n")
+            with self.assertRaises(SystemExit):
+                report_session_outcome("final", ["race"], [], output)
+            with self.assertRaises(SystemExit):
+                report_session_outcome("final", [], ["race"], output)
+            report_session_outcome("final", [], [], output)
+            self.assertTrue(output.read_text().endswith("handoff_required=false\n"))
+
+    def test_dec12_handoff_uses_lunch_gap_before_runtime_expiry(self):
+        def dec(hour, minute):
+            return datetime(2026, 12, 12, hour, minute, tzinfo=JST)
+        posts = [dec(9, 45), dec(11, 25), dec(11, 35), dec(12, 5),
+                 dec(13, 5), dec(13, 15), dec(13, 25), dec(16, 25)]
+        # The actual day has closely spaced races through the afternoon;
+        # insert the real intervening posts so no artificial gap is selected.
+        posts += [dec(h, m) for h, m in [(9,55),(10,5),(10,15),(10,25),
+                   (10,35),(10,45),(10,55),(11,5),(12,15),(12,25),
+                   (12,35),(12,45),(12,55),(13,35),(13,45),(13,55),
+                   (14,5),(14,15),(14,25),(14,40),(14,50),(15,0),
+                   (15,15),(15,30),(15,45),(16,0),(16,15)]]
+        self.assertEqual(planned_handoff_deadline(dec(7,33), dec(13,8), posts),
+                         dec(11,35))
+        self.assertEqual(planned_handoff_deadline(dec(12,0), dec(17,30), posts),
+                         dec(17,30))
+
+    def test_workflow_chains_serial_workers_without_another_cron(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/keibaai-live-permanent.yml").read_text()
+        self.assertIn("handoff_required: ${{ steps.session.outputs.handoff_required }}", workflow)
+        self.assertIn("needs: [race_day, monitor]", workflow)
+        self.assertIn("needs.monitor.outputs.handoff_required == 'true'", workflow)
+        self.assertIn("KEIBAAI_CHAIN_PHASE: 'final'", workflow)
+        self.assertIn("keibaai-live-outbox-${{ github.run_id }}-handoff", workflow)
 
     def test_push_cannot_run_live_session(self):
         self.assertFalse(choose("push", "", "", clock(9, 30))["active"])
