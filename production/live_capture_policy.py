@@ -49,3 +49,17 @@ def missed_capture_reason(*, worker_ready, post, recovery_late, attempts, last_e
     if (post - worker_ready).total_seconds() < recovery_late * 60:
         return "startup_after_capture_deadline"
     return "capture_window_elapsed_without_attempt"
+
+
+def formal_window_loss_reason(*, remaining_minutes, formal_late, worker_ready, post,
+                              attempts, last_error):
+    """Diagnose a missed formal window before any late-recovery attempt.
+
+    A recovery success is not a formal capture success. The exact T-8 edge
+    remains eligible; this function changes diagnostics only, not eligibility.
+    """
+    if remaining_minutes >= formal_late:
+        return None
+    return missed_capture_reason(worker_ready=worker_ready, post=post,
+                                 recovery_late=formal_late, attempts=attempts,
+                                 last_error=last_error)
