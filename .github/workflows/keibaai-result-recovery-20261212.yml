@@ -43,7 +43,6 @@ jobs:
       actions: read
     env:
       KEIBAAI_RESULT_DATE: '20261212'
-      KEIBAAI_RESULT_OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check bounded night-only recovery window
@@ -70,6 +69,8 @@ jobs:
         run: pip install -r production/requirements.txt 'requests==2.32.5' 'beautifulsoup4==4.13.4' 'lxml==6.0.2'
       - name: Collect and publish independently confirmed results only
         if: steps.window.outputs.active == 'true'
+        env:
+          KEIBAAI_RESULT_OUTBOX: ${{ runner.temp }}/keibaai-result-outbox
         shell: bash
         run: |
           set -euo pipefail
