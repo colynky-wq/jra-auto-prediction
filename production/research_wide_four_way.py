@@ -115,6 +115,14 @@ def quote_summary(tickets, eligible_races):
     return rows
 
 
+def settled_support(history):
+    """Keep all ticket rows for hits, but settle only entire matched races."""
+    if history["raceID"].isna().any():
+        raise ValueError("missing race identity")
+    incomplete = history.loc[history["payout"].isna(), "raceID"].unique()
+    return history.loc[~history["raceID"].isin(incomplete)], sorted(incomplete.tolist())
+
+
 def run(root, output, models, now, *, jra_archive=None):
     archive = sorted(jra_archive.glob("*/*.json")) if jra_archive is not None else []
     official_by_key = {(path.parent.name, path.stem): path for path in archive}
@@ -174,7 +182,7 @@ def run(root, output, models, now, *, jra_archive=None):
 
     history = pd.DataFrame(history_rows, columns=COLUMNS)
     priced = pd.DataFrame(priced_rows, columns=COLUMNS)
-    settled = history.loc[history.groupby("raceID")["payout"].transform(lambda p: p.notna().all())]
+    settled, pending = settled_support(history)
     odds_audit = scan_archive(root)
     report = {
         "version": "longshot-wide-four-way-t10-v1",
@@ -182,6 +190,8 @@ def run(root, output, models, now, *, jra_archive=None):
         "frozenInputRaces": len(paths),
         "matchStates": dict(states),
         "matchedRaceDays": int(history["date"].nunique()),
+        "payoutPendingRaceIDs": pending,
+        "payoutSettledRaces": int(settled["raceID"].nunique()),
         "fourWayHitRateWithFrozenInputs": compare_models(history.drop(columns="payout"), bootstrap),
         "fourWayArchivedPayouts": compare_models(settled, bootstrap),
         "officialWide": {
@@ -203,9 +213,11 @@ def run(root, output, models, now, *, jra_archive=None):
     (output / "research.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     (output / "race_audit.json").write_text(json.dumps(audits, ensure_ascii=False, indent=2) + "\n")
     history.drop(columns="pairRow").to_csv(output / "tickets_t10.csv", index=False)
+    settled.drop(columns="pairRow").to_csv(output / "tickets_t10_settled.csv", index=False)
     priced.drop(columns="pairRow").to_csv(output / "tickets_jra_fresh.csv", index=False)
     print("WIDE_FOUR_WAY_T10_COMPLETE", json.dumps({
         "states": dict(states), "freshAndPayoutSettledRaces": eligible_priced,
+        "payoutPendingRaces": len(pending), "payoutSettledRaces": int(settled["raceID"].nunique()),
     }), flush=True)
     return report
 
