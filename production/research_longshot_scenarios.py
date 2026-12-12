@@ -299,7 +299,7 @@ def cards(rid,day,field,x,numbers,truth,base,beta):
                    hit2=int(truth[ix[:2]].any()),hit3=int(truth[ix].any()))
 
 
-def replay(args,v,pool,base,beta):
+def replay(args,v,pool,base,beta,*,forecast_fn=None):
     later = v[v["日付"].gt(END)]
     audit = read(args.book/"AlignedPortfolioReview.json")
     if audit["projectionState"]!="verified" or not audit["aligned"]["countsAreCurrent"]:
@@ -335,8 +335,12 @@ def replay(args,v,pool,base,beta):
         field,all_pairs = frozen_coherent_field(race,horses,outsider,saved)
         numbers = all_pairs[field.candidate_edges]
         truth = np.array([tuple(p) in pay for p in numbers])
-        x = signals(pool,rid,[h["number"] for h in horses])
-        for r in cards(rid,day,field,x,numbers,truth,base,beta):
+        if forecast_fn is None:
+            x = signals(pool,rid,[h["number"] for h in horses])
+            plans = cards(rid,day,field,x,numbers,truth,base,beta)
+        else:
+            plans = forecast_fn(rid,day,field,numbers,truth,base,beta)
+        for r in plans:
             for k in [2,3]:
                 r[f"paid{k}"] = sum(pay.get(t,0) for t in r["tickets"][:k])
             rows.append(r)

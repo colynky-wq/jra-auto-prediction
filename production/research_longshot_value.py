@@ -55,7 +55,7 @@ def target(f):
     return np.column_stack([hits,~hits.any(axis=1)]).astype(float)
 
 
-def calibrate(train,test,ai):
+def calibrate(train,test,ai,*,export=None):
     if train.day.max()>=test.day.min():
         raise ValueError("overlap")
     x = design(train,ai)
@@ -77,6 +77,8 @@ def calibrate(train,test,ai):
     model = minimize(cost,np.zeros(x.shape[-1]),jac=True,method="L-BFGS-B")
     if not model.success:
         raise ValueError(model.message)
+    if export is not None:
+        export.update(center=mean.tolist(),scale=sd.tolist(),weight=model.x.tolist())
     return estimate(market(test),transform(design(test,ai)),model.x)
 
 

@@ -156,7 +156,7 @@ def probability_models(h,r, cutoff=2023):
     print("power, threshold", power, threshold)
 
 
-def rank_dogs(h,r, cutoff=2023, *, extra=()):
+def rank_dogs(h,r, cutoff=2023, *, extra=(), export=None):
     d = h[h.dog].copy()
     train = d.id.isin(r.index[r.day.dt.year.le(cutoff) & r.y.eq(1)]).to_numpy()
     d["price"] = np.log(d.market)
@@ -172,7 +172,14 @@ def rank_dogs(h,r, cutoff=2023, *, extra=()):
         p = probabilities(x@w)
         return (-y[train]@np.log(p[train])+5*(w@w),
                 x[train].T@(p[train]-y[train])+10*w)
-    d["conditional"] = probabilities(x@fit(loss,x.shape[1]))
+    w = fit(loss,x.shape[1])
+    if export is not None:
+        columns = ["price"]+RUNNER+list(extra)
+        values = d[columns].to_numpy(float)[train]
+        center = np.nanmedian(values,axis=0)
+        sd = np.maximum(np.where(np.isfinite(values),values,center).std(axis=0),1e-6)
+        export.update(columns=columns,center=center.tolist(),scale=sd.tolist(),weight=w.tolist())
+    d["conditional"] = probabilities(x@w)
     d["ai"] = d.conditional*d.id.map(r.full)
     d["odds"] = d["単勝オッズ"]
     d["number"] = d["馬番"]
