@@ -56,7 +56,7 @@ permissions:
 concurrency:
   # Allow the corrected result publisher to run without waiting for an old
   # four-hour runner whose job definition cannot be updated mid-flight.
-  group: keibaai-live-result-sync-20261107
+  group: ${{ github.event_name == 'pull_request' && format('keibaai-result-sync-pr-{0}', github.event.pull_request.number) || 'keibaai-live-result-sync-20261107' }}
   cancel-in-progress: false
 
 jobs:
@@ -81,6 +81,7 @@ jobs:
           assert d['on']['workflow_run']['workflows']==['KeibaAI Live Permanent']
           assert d['on']['workflow_run']['types']==['completed']
           assert '.github/workflows/keibaai-live-result-sync.yml' not in d['on']['push']['paths']
+          assert 'keibaai-result-sync-pr-' in d['concurrency']['group']
           job=d['jobs']['sync-results']
           assert "github.event_name != 'pull_request'" in job['if']
           assert 'head_repository.full_name == github.repository' in job['if']
