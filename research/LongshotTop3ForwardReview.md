@@ -2,8 +2,8 @@
 
 Status: insufficient_first_frozen_evidence
 Model: longshot-top3-market-residual-v1-20261123
-Verified audit: 2026-12-12T09:59:34+09:00
-Eligible formal races: 86
+Verified audit: 2026-12-12T20:06:29+09:00
+Eligible formal races: 102
 First-frozen specialist captures: 102
 Capture coverage: 100.0%
 Missing specialist captures: 0

@@ -1,16 +1,16 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-12T09:59:34+09:00
+Source strict audit: 2026-12-12T20:06:29+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification
-- Verified aligned races: 214
+- Verified aligned races: 230
 - Independently matched races: 207
 - Remaining matched races for the 300-R research gate: 93
-- Formal capture misses: 65
-- Outstanding quality issues: 73
-- Pending selected settlements: 3
+- Formal capture misses: 81
+- Outstanding quality issues: 89
+- Pending selected settlements: 8
 
 ## Track 2: Fixed historical probability diagnostics
 Scored races (within registered first 200 only): 195
