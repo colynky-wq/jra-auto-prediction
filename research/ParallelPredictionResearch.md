@@ -27,7 +27,7 @@ Lower Brier is better. A negative AI-minus-market delta favors AI.
 These historical scores are not evidence that any new model improves future bets.
 
 ## Track 3: Prospectively frozen candidate validation
-- Immutable T-10 shadow records: 137
+- Immutable T-10 shadow records: 147
 - Independently result-matched shadows: 121
 - Current evidence status: prospective_descriptive_only
 - 100 prospective matched races is only a descriptive review milestone.

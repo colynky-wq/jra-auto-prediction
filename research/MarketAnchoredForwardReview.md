@@ -2,7 +2,7 @@
 
 Status: prospective_descriptive_only
 Audit: 2026-12-13T11:18:25+09:00
-First-frozen market snapshots: 113
+First-frozen market snapshots: 123
 Matched market-calibrated: 100
 Matched history-augmented: 100
 Expected aligned formal captures: 112

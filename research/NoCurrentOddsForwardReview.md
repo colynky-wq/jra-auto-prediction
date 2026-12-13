@@ -2,7 +2,7 @@
 
 Status: prospective_descriptive_only
 Source strict audit: 2026-12-13T11:18:25+09:00
-First-frozen T-10 shadows: 113
+First-frozen T-10 shadows: 123
 Independently matched: 100
 Eligible formal captures since 2026-11-23: 112
 Missing candidate shadows: 0
