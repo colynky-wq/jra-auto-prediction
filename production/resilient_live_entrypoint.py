@@ -13,6 +13,7 @@ import live_monitor_topk as topk
 import live_monitor_topk_publish as publish
 from jra_win_odds_source import JRAAccessRestricted
 from jra_entry_source import JRAEntryAccessRestricted
+from official_capture_clock import OfficialPostChanged
 from live_capture_policy import (
     FORMAL_TIMING_MARKER,
     RECOVERY_TIMING_MARKER,
@@ -156,6 +157,10 @@ def resilient_main() -> None:
                 processed.add(rid)
                 last_error.pop(rid, None)
                 print("RESILIENT_TRIGGER_SUCCESS", rid, label)
+            except OfficialPostChanged as exc:
+                print("OFFICIAL_POST_TIME_UPDATED", rid, race["start_time"], exc.start_time)
+                race["start_time"] = exc.start_time
+                last_error[rid] = str(exc)
             except (JRAAccessRestricted, JRAEntryAccessRestricted) as exc:
                 # An explicit denial is not a transient per-race error.
                 # Stop this worker rather than retry or move to another race.

@@ -493,6 +493,12 @@ def main():
         report = blocked_report(audit, protocol, str(exc))
         markdown = render_blocked(report)
         print("::warning::ALIGNED_RESEARCH_BLOCKED_CURRENT", report["blockReasons"], flush=True)
+    # Compute independent alternatives even when the older H1-H4 cohort is blocked.
+    from independent_ticket_review import review
+    try:
+        report["independentTickets"] = review(root, audit)
+    except (ValueError, TypeError, KeyError, OSError, ArithmeticError) as exc:
+        report["independentTickets"] = {"paperOnly":True, "status":"hold", "reason":str(exc)}
     outputs = ((root / OUTPUT_JSON,
                 json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"),
                (root / OUTPUT_MD, markdown))

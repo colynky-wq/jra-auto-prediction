@@ -202,7 +202,16 @@ def publish_race_to_racedata(race, out, *, history=None):
     odds_evidence = (out.attrs.get('winOddsSource') or {}).get('freshnessEvidence')
     if not already_frozen:
         if formal:
+            from official_capture_clock import capture_schedule, OfficialPostChanged
+            original_start = race["start_time"]
+            race = capture_schedule(race, out.attrs.get("allBetEntryEvidence"), target_date,
+                                    datetime.fromisoformat(captured_at), formal=True)
             post = base.race_post_datetime(base.TARGET_DATE8, race["start_time"])
+            if race["start_time"] != original_start and trigger_minutes is not None:
+                shift = post - base.race_post_datetime(base.TARGET_DATE8, original_start)
+                trigger_minutes = round(trigger_minutes + shift.total_seconds()/60, 3)
+                if not base.WINDOW_LATE_MINUTES <= trigger_minutes <= base.WINDOW_EARLY_MINUTES:
+                    raise OfficialPostChanged(post)
             remaining = (post - datetime.fromisoformat(captured_at)).total_seconds()
             if not base.WINDOW_LATE_MINUTES * 60 <= remaining <= base.WINDOW_EARLY_MINUTES * 60:
                 raise ValueError("formal_prediction_outside_capture_window")
