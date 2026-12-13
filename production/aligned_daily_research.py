@@ -499,6 +499,22 @@ def main():
         report["independentTickets"] = review(root, audit)
     except (ValueError, TypeError, KeyError, OSError, ArithmeticError) as exc:
         report["independentTickets"] = {"paperOnly":True, "status":"hold", "reason":str(exc)}
+    independent = report["independentTickets"]
+    lines = ["", "## 単勝・3連複の独立検証", ""]
+    if "totals" in independent:
+        lines += [f"2026年12月14日以降の発走前記録 {independent['observed']}R、"
+                  f"方式別の判定ができたレース {independent['evaluated']}R。1点100円の仮想購入。",
+                  "", "| 方式 | 精算R | 的中R | 購入額 | 払戻額 | 人気順の払戻額 | 回収率 |",
+                  "|---|---:|---:|---:|---:|---:|---:|"]
+        for key, label in (("win_rank3_s","単勝・AI勝率3位"),("win_floor","単勝・低配当除外"),
+                           ("trio_hole_paid_s","3連複・穴馬1頭")):
+            t = independent["totals"][key]
+            roi = "評価待ち" if t["roi"] is None else f"{t['roi']:.2f}%"
+            lines.append(f"| {label} | {t['entries']} | {t['hits']} | {t['stake']:,}円 | "
+                         f"{t['pay']:,}円 | {t['marketPay']:,}円 | {roi} |")
+    else:
+        lines.append("照合を保留しました。" + independent["reason"])
+    markdown = markdown.rstrip() + "\n" + "\n".join(lines) + "\n"
     outputs = ((root / OUTPUT_JSON,
                 json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"),
                (root / OUTPUT_MD, markdown))

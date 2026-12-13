@@ -8,6 +8,8 @@ on:
     paths:
       - 'production/aligned_daily_research.py'
       - 'production/test_aligned_daily_research.py'
+      - 'production/independent_ticket_review.py'
+      - 'production/test_independent_ticket_review.py'
       - 'production/no_current_odds_shadow.py'
       - 'production/evaluate_no_current_odds_shadow.py'
       - 'production/test_no_current_odds_shadow.py'
@@ -30,6 +32,8 @@ on:
       - '.github/workflows/keibaai-aligned-research-daily.yml'
       - 'production/aligned_daily_research.py'
       - 'production/test_aligned_daily_research.py'
+      - 'production/independent_ticket_review.py'
+      - 'production/test_independent_ticket_review.py'
       - 'production/inspect_frozen_win_probabilities.py'
       - 'production/test_inspect_frozen_win_probabilities.py'
       - 'production/parallel_prediction_research.py'
@@ -96,6 +100,7 @@ jobs:
           set -euo pipefail
           python -m py_compile production/aligned_daily_research.py production/test_aligned_daily_research.py
           python production/test_aligned_daily_research.py -v
+          python production/test_independent_ticket_review.py -v
       - name: Inspect frozen horse-level probabilities without touching model or beta
         shell: bash
         run: |

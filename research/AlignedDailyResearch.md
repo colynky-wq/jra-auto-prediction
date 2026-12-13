@@ -14,3 +14,12 @@ Formal T-10 captures cannot be reconstructed after their windows.
 No H1-H4 diagnostics, forecasts, model settings, stake sizing, or beta
 activation are inferred from this blocked status.
 
+## 単勝・3連複の独立検証
+
+2026年12月14日以降の発走前記録 0R、方式別の判定ができたレース 0R。1点100円の仮想購入。
+
+| 方式 | 精算R | 的中R | 購入額 | 払戻額 | 人気順の払戻額 | 回収率 |
+|---|---:|---:|---:|---:|---:|---:|
+| 単勝・AI勝率3位 | 0 | 0 | 0円 | 0円 | 0円 | 評価待ち |
+| 単勝・低配当除外 | 0 | 0 | 0円 | 0円 | 0円 | 評価待ち |
+| 3連複・穴馬1頭 | 0 | 0 | 0円 | 0円 | 0円 | 評価待ち |
