@@ -3,7 +3,7 @@
   "version": "aligned-portfolio-review-v1",
   "inputPolicy": "formal-portfolio-inputs-v1",
   "projectionState": "verified",
-  "generatedAtJST": "2026-12-13T16:14:52+09:00",
+  "generatedAtJST": "2026-12-13T16:22:13+09:00",
   "startDate": "2026-11-03",
   "protocolVersion": "aligned-portfolio-confirmation-v1-20261102",
   "protocolFingerprint": "55ee84560014f5f4dec94996da103855c0d6a926f386973934922e894a293d79",
@@ -39,26 +39,26 @@
   "aligned": {
     "countsAreCurrent": true,
     "racesObserved": 265,
-    "matchedResultRaces": 224,
+    "matchedResultRaces": 255,
     "overall": {
       "races": 265,
       "selectedRaces": 74,
       "skippedRaces": 191,
       "participationRatePct": 27.92,
       "skipRatePct": 72.08,
-      "settledSelectedRaces": 61,
-      "resultsPendingSelectedRaces": 13,
-      "hitAnyRaces": 9,
-      "hitRatePctOfSettledSelected": 14.75,
-      "profitableRaces": 9,
-      "profitableRatePctOfSettledSelected": 14.75,
+      "settledSelectedRaces": 70,
+      "resultsPendingSelectedRaces": 4,
+      "hitAnyRaces": 11,
+      "hitRatePctOfSettledSelected": 15.71,
+      "profitableRaces": 11,
+      "profitableRatePctOfSettledSelected": 15.71,
       "torigamiRaces": 0,
       "torigamiRatePctOfSettledSelected": 0.0,
       "torigamiRatePctOfHitRaces": 0.0,
-      "stakeYen": 12200,
-      "returnYen": 13370,
-      "profitYen": 1170,
-      "returnIndex": 1.095902
+      "stakeYen": 14400,
+      "returnYen": 16090,
+      "profitYen": 1690,
+      "returnIndex": 1.117361
     },
     "first100": {
       "raceIDs": [
@@ -1385,6 +1385,12 @@
     "fullInputEvidenceRequired": true,
     "issues": [
       {
+        "code": "settlement_integrity",
+        "raceDate": "2026-12-13",
+        "raceID": "202609050401",
+        "detail": "invalid final result identity/finish"
+      },
+      {
         "code": "capture_missing_after_window",
         "raceDate": "2026-11-08",
         "raceID": "202605050203"
@@ -1854,6 +1860,11 @@
         "raceDate": "2026-12-12",
         "raceID": "202609050302",
         "reason": "dead_heat_excluded"
+      },
+      {
+        "raceDate": "2026-12-13",
+        "raceID": "202606050402",
+        "reason": "entrant_changed"
       }
     ]
   },
@@ -1867,7 +1878,7 @@
   "betaDecision": {
     "minimumRaces": 300,
     "verifiedAlignedRaces": 265,
-    "matchedResultRaces": 224,
+    "matchedResultRaces": 255,
     "eligibleForResearchBeta": false,
     "blockReasons": [
       "aligned_capture_count_below_300",
@@ -19287,8 +19298,22 @@
       "torigami": null,
       "inputFingerprint": "28ed00fe97962008e06d012f025afeba3e34312527a0d33868d7ad13ae31adba",
       "inputRecordedAtJST": "2026-12-13T09:28:36.846087+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 10,
+        "2": 4,
+        "3": 13,
+        "4": 6,
+        "5": 7,
+        "6": 3,
+        "7": 1,
+        "8": 8,
+        "9": 11,
+        "10": 5,
+        "11": 9,
+        "12": 2,
+        "13": 12
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19299,8 +19324,8 @@
           "oddsHigh": 19.6,
           "expectedMultiplierLow": 1.364,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19311,11 +19336,11 @@
           "oddsHigh": 20.3,
           "expectedMultiplierLow": 1.221,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19342,8 +19367,8 @@
           "oddsHigh": 25.2,
           "expectedMultiplierLow": 2.751,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19354,8 +19379,8 @@
           "oddsHigh": 12.7,
           "expectedMultiplierLow": 1.787,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "trio",
@@ -19366,21 +19391,38 @@
           "oddsHigh": 62.1,
           "expectedMultiplierLow": 2.7379022954454455,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 300,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -300,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "5d47f894f9210fdeff65142d074900704a2bfca0b7cf8c030b35df46dfecc2db",
       "inputRecordedAtJST": "2026-12-13T09:38:36.093414+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 14,
+        "3": 7,
+        "4": 15,
+        "5": 2,
+        "6": 9,
+        "7": 4,
+        "8": 13,
+        "9": 1,
+        "10": 12,
+        "11": 11,
+        "12": 6,
+        "13": 3,
+        "14": 5,
+        "15": 16,
+        "16": 10
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19391,8 +19433,8 @@
           "oddsHigh": 25.2,
           "expectedMultiplierLow": 2.751,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19403,11 +19445,11 @@
           "oddsHigh": 12.7,
           "expectedMultiplierLow": 1.787,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19434,7 +19476,7 @@
       "torigami": null,
       "inputFingerprint": "d5a23f43152939b47efc79a0a92d57166430e471825ad0d8891b70b95e4723c9",
       "inputRecordedAtJST": "2026-12-13T09:48:36.081434+09:00",
-      "resultState": "awaiting_results",
+      "resultState": "invalid",
       "actualFinish": {},
       "commonWideReference": [],
       "referenceSettled": false
@@ -19464,8 +19506,8 @@
           "oddsHigh": 22.0,
           "expectedMultiplierLow": 2.006,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19476,21 +19518,38 @@
           "oddsHigh": 18.4,
           "expectedMultiplierLow": 1.348,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 200,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -200,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "b00d737fa730507ec813930d5763fa843a8e2f057748a4eafd0e08dcbb637f24",
       "inputRecordedAtJST": "2026-12-13T09:58:32.045334+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 5,
+        "2": 15,
+        "3": 13,
+        "4": 3,
+        "5": 6,
+        "6": 10,
+        "7": 14,
+        "8": 9,
+        "9": 7,
+        "10": 4,
+        "11": 8,
+        "12": 1,
+        "13": null,
+        "14": 11,
+        "15": 2,
+        "16": 12
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19501,8 +19560,8 @@
           "oddsHigh": 22.0,
           "expectedMultiplierLow": 2.006,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19513,11 +19572,11 @@
           "oddsHigh": 18.4,
           "expectedMultiplierLow": 1.348,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19581,8 +19640,25 @@
       "torigami": null,
       "inputFingerprint": "826c1b43b8c8f1bacd62de3801f1373921292384f8ddd115ef0e2c13a7cc0da5",
       "inputRecordedAtJST": "2026-12-13T10:08:30.395656+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "entrant_changed",
+      "actualFinish": {
+        "1": 1,
+        "2": 11,
+        "3": 4,
+        "4": 6,
+        "5": 15,
+        "6": 9,
+        "7": null,
+        "8": 7,
+        "9": 2,
+        "10": 3,
+        "11": 13,
+        "12": 14,
+        "13": 5,
+        "14": 8,
+        "15": 10,
+        "16": 12
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19636,8 +19712,19 @@
       "torigami": null,
       "inputFingerprint": "ee9bc7e2cc6c7a2125e9591b94aa691e545918c4efcda915e566fe79f9eb2fca",
       "inputRecordedAtJST": "2026-12-13T10:18:31.434679+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 4,
+        "3": 6,
+        "4": 10,
+        "5": 9,
+        "6": 5,
+        "7": 2,
+        "8": 3,
+        "9": 7,
+        "10": 1
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19648,11 +19735,11 @@
           "oddsHigh": 25.3,
           "expectedMultiplierLow": 1.15,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19679,8 +19766,24 @@
       "torigami": null,
       "inputFingerprint": "d5a788246e02cc24a63ad84eee204b83a84123d583a9de7b407f7ba5b73de46a",
       "inputRecordedAtJST": "2026-12-13T10:28:28.095202+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 14,
+        "2": 15,
+        "3": 6,
+        "4": 2,
+        "5": 7,
+        "6": 9,
+        "7": 12,
+        "8": 11,
+        "9": 13,
+        "10": 1,
+        "11": 5,
+        "12": 4,
+        "13": 3,
+        "14": 8,
+        "15": 10
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19691,8 +19794,8 @@
           "oddsHigh": 24.3,
           "expectedMultiplierLow": 1.957,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19703,11 +19806,11 @@
           "oddsHigh": 35.0,
           "expectedMultiplierLow": 1.671,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19734,8 +19837,25 @@
       "torigami": null,
       "inputFingerprint": "6ce50397c3db4e09d109f0f57bd019cb860e5dfa456db6092ebaf8a73ad537b1",
       "inputRecordedAtJST": "2026-12-13T10:38:38.062746+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 2,
+        "3": 6,
+        "4": 1,
+        "5": 9,
+        "6": 5,
+        "7": 14,
+        "8": 12,
+        "9": 10,
+        "10": 11,
+        "11": 15,
+        "12": 16,
+        "13": 13,
+        "14": 7,
+        "15": 4,
+        "16": 3
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19746,8 +19866,8 @@
           "oddsHigh": 15.7,
           "expectedMultiplierLow": 1.152,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19758,11 +19878,11 @@
           "oddsHigh": 14.4,
           "expectedMultiplierLow": 1.113,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19789,8 +19909,23 @@
       "torigami": null,
       "inputFingerprint": "04ea073b12e42bb2c19b0082ee7f5c3c4450950fe0518245d10b7b619bf75ba6",
       "inputRecordedAtJST": "2026-12-13T10:48:36.533719+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 12,
+        "3": 9,
+        "4": 14,
+        "5": 1,
+        "6": 4,
+        "7": 2,
+        "8": 11,
+        "9": 10,
+        "10": 7,
+        "11": 6,
+        "12": 5,
+        "13": 3,
+        "14": 13
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19801,8 +19936,8 @@
           "oddsHigh": 15.4,
           "expectedMultiplierLow": 1.372,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19813,11 +19948,11 @@
           "oddsHigh": 11.5,
           "expectedMultiplierLow": 1.129,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 960
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19844,8 +19979,26 @@
       "torigami": null,
       "inputFingerprint": "061476a7f0a3a77f4511153dfbecf1672d4aac1e3cffbd0d265e13540cbff70d",
       "inputRecordedAtJST": "2026-12-13T10:58:30.773737+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 7,
+        "3": 4,
+        "4": 5,
+        "5": 9,
+        "6": 16,
+        "7": 15,
+        "8": 2,
+        "9": 12,
+        "10": 1,
+        "11": 13,
+        "12": 3,
+        "13": 6,
+        "14": 14,
+        "15": 17,
+        "16": 10,
+        "17": 11
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19856,11 +20009,11 @@
           "oddsHigh": 19.7,
           "expectedMultiplierLow": 1.896,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19887,10 +20040,22 @@
       "torigami": null,
       "inputFingerprint": "6d6ae9f058e827f4a42319af111ddd1484f36261e552ca203834360bac670493",
       "inputRecordedAtJST": "2026-12-13T11:18:33.071970+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 1,
+        "2": 3,
+        "3": 10,
+        "4": 8,
+        "5": 11,
+        "6": 2,
+        "7": 4,
+        "8": 5,
+        "9": 7,
+        "10": 6,
+        "11": 9
+      },
       "commonWideReference": [],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19917,8 +20082,17 @@
       "torigami": null,
       "inputFingerprint": "19490cd3df2426a03041b9c97af719955f9fb90a4565f3debde5dafd7bedad55",
       "inputRecordedAtJST": "2026-12-13T11:48:35.806507+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 7,
+        "2": 8,
+        "3": 3,
+        "4": 2,
+        "5": 5,
+        "6": 6,
+        "7": 1,
+        "8": 4
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19929,11 +20103,11 @@
           "oddsHigh": 3.0,
           "expectedMultiplierLow": 1.1,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -19960,8 +20134,25 @@
       "torigami": null,
       "inputFingerprint": "759f8fb0011482fc2ba02c164ac8712b77cdce89706d714c89e20fc5e64b4a1f",
       "inputRecordedAtJST": "2026-12-13T11:58:37.015450+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 2,
+        "2": 5,
+        "3": 11,
+        "4": 13,
+        "5": 6,
+        "6": 10,
+        "7": 4,
+        "8": 3,
+        "9": 9,
+        "10": 16,
+        "11": 14,
+        "12": 12,
+        "13": 8,
+        "14": 7,
+        "15": 15,
+        "16": 1
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -19972,8 +20163,8 @@
           "oddsHigh": 3.6,
           "expectedMultiplierLow": 1.253,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -19984,11 +20175,11 @@
           "oddsHigh": 4.3,
           "expectedMultiplierLow": 1.179,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20015,8 +20206,20 @@
       "torigami": null,
       "inputFingerprint": "bd631f34593efa77fad7d6546af351dc0de78042955e90568ed23ae55978e526",
       "inputRecordedAtJST": "2026-12-13T12:08:40.024363+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 4,
+        "2": 7,
+        "3": 1,
+        "4": 11,
+        "5": 3,
+        "6": 8,
+        "7": 10,
+        "8": 5,
+        "9": 9,
+        "10": 6,
+        "11": 2
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20027,8 +20230,8 @@
           "oddsHigh": 4.3,
           "expectedMultiplierLow": 1.218,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20039,11 +20242,11 @@
           "oddsHigh": 7.4,
           "expectedMultiplierLow": 1.207,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20070,8 +20273,8 @@
           "oddsHigh": 25.2,
           "expectedMultiplierLow": 1.547,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20082,21 +20285,34 @@
           "oddsHigh": 24.9,
           "expectedMultiplierLow": 1.445,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 1730
         }
       ],
       "totalStakeYen": 200,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 1730,
+      "profitYen": 1530,
+      "hitAny": true,
+      "profitable": true,
+      "torigami": false,
       "inputFingerprint": "b13d55948504eb85afeb63989cdcc75e38c3892229771fd84886f0a3b6e62c83",
       "inputRecordedAtJST": "2026-12-13T12:18:25.681403+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 9,
+        "2": 6,
+        "3": 1,
+        "4": 10,
+        "5": 2,
+        "6": 8,
+        "7": 11,
+        "8": 4,
+        "9": 12,
+        "10": 7,
+        "11": 5,
+        "12": 3
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20107,8 +20323,8 @@
           "oddsHigh": 25.2,
           "expectedMultiplierLow": 1.547,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20119,11 +20335,11 @@
           "oddsHigh": 24.9,
           "expectedMultiplierLow": 1.445,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 1730
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20150,8 +20366,20 @@
       "torigami": null,
       "inputFingerprint": "b33eb2d9d555e94592f411efcf943e02fd8985e3920165d35ccd3b720a2845ba",
       "inputRecordedAtJST": "2026-12-13T12:28:35.341624+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 9,
+        "2": 7,
+        "3": 10,
+        "4": 1,
+        "5": 5,
+        "6": 6,
+        "7": 8,
+        "8": 11,
+        "9": 3,
+        "10": 4,
+        "11": 2
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20162,8 +20390,8 @@
           "oddsHigh": 23.1,
           "expectedMultiplierLow": 1.3,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20174,11 +20402,11 @@
           "oddsHigh": 25.8,
           "expectedMultiplierLow": 1.237,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20205,8 +20433,19 @@
       "torigami": null,
       "inputFingerprint": "a046e3790d5e074978ffe0b579677e688dd480bcfa115af9d61fe051005a2795",
       "inputRecordedAtJST": "2026-12-13T12:38:35.296225+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 4,
+        "2": 1,
+        "3": 8,
+        "4": 6,
+        "5": 10,
+        "6": 3,
+        "7": 5,
+        "8": 7,
+        "9": 9,
+        "10": 2
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20217,8 +20456,8 @@
           "oddsHigh": 6.0,
           "expectedMultiplierLow": 1.267,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20229,11 +20468,11 @@
           "oddsHigh": 18.4,
           "expectedMultiplierLow": 1.26,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20260,8 +20499,20 @@
       "torigami": null,
       "inputFingerprint": "11fb0bacac33491932612e70480fa396c128addf8d8568afeeeab028dc2ba36d",
       "inputRecordedAtJST": "2026-12-13T12:48:29.281545+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 11,
+        "2": 6,
+        "3": 7,
+        "4": 5,
+        "5": 3,
+        "6": 9,
+        "7": 4,
+        "8": 2,
+        "9": 10,
+        "10": 1,
+        "11": 8
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20272,8 +20523,8 @@
           "oddsHigh": 6.2,
           "expectedMultiplierLow": 1.106,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20284,11 +20535,11 @@
           "oddsHigh": 25.6,
           "expectedMultiplierLow": 1.36,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20315,8 +20566,8 @@
           "oddsHigh": 12.2,
           "expectedMultiplierLow": 1.429,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 990
         },
         {
           "betType": "wide",
@@ -20327,8 +20578,8 @@
           "oddsHigh": 11.5,
           "expectedMultiplierLow": 1.377,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "trio",
@@ -20339,21 +20590,37 @@
           "oddsHigh": 60.0,
           "expectedMultiplierLow": 3.0090729938610647,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 300,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 990,
+      "profitYen": 690,
+      "hitAny": true,
+      "profitable": true,
+      "torigami": false,
       "inputFingerprint": "15833df519aa6725f242b8b1054e7bd56b21e09ccf4b8e1e823e2f8d91c24c21",
       "inputRecordedAtJST": "2026-12-13T12:58:39.149189+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 11,
+        "2": 8,
+        "3": 4,
+        "4": 3,
+        "5": 14,
+        "6": 2,
+        "7": 10,
+        "8": 6,
+        "9": 1,
+        "10": 13,
+        "11": 5,
+        "12": 12,
+        "13": 15,
+        "14": 9,
+        "15": 7
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20364,8 +20631,8 @@
           "oddsHigh": 12.2,
           "expectedMultiplierLow": 1.429,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 990
         },
         {
           "betType": "wide",
@@ -20376,11 +20643,11 @@
           "oddsHigh": 11.5,
           "expectedMultiplierLow": 1.377,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20407,21 +20674,39 @@
           "oddsHigh": 24.7,
           "expectedMultiplierLow": 1.34,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 100,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -100,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "c14f43bdf77a720facad628a0da835377f0dd0fb59d35a2d67995ce456bee85b",
       "inputRecordedAtJST": "2026-12-13T13:08:40.732239+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 15,
+        "2": 6,
+        "3": 12,
+        "4": 9,
+        "5": 13,
+        "6": 8,
+        "7": 3,
+        "8": 10,
+        "9": 5,
+        "10": 17,
+        "11": 16,
+        "12": 1,
+        "13": 7,
+        "14": 11,
+        "15": 14,
+        "16": 4,
+        "17": 2
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20432,11 +20717,11 @@
           "oddsHigh": 24.7,
           "expectedMultiplierLow": 1.34,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20463,8 +20748,27 @@
       "torigami": null,
       "inputFingerprint": "5219e5228c53c5d3ab2c1aba5c935510809a6bf8ac4b78720189f358fd790545",
       "inputRecordedAtJST": "2026-12-13T13:18:26.994355+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 10,
+        "2": 2,
+        "3": 6,
+        "4": 5,
+        "5": 7,
+        "6": 3,
+        "7": 4,
+        "8": 11,
+        "9": 13,
+        "10": 17,
+        "11": 9,
+        "12": 8,
+        "13": 16,
+        "14": 1,
+        "15": 14,
+        "16": 18,
+        "17": 15,
+        "18": 12
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20475,8 +20779,8 @@
           "oddsHigh": 8.9,
           "expectedMultiplierLow": 1.198,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20487,11 +20791,11 @@
           "oddsHigh": 25.9,
           "expectedMultiplierLow": 1.341,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20518,8 +20822,8 @@
           "oddsHigh": 4.8,
           "expectedMultiplierLow": 1.04376,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20530,8 +20834,8 @@
           "oddsHigh": 4.0,
           "expectedMultiplierLow": 1.118,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20542,21 +20846,35 @@
           "oddsHigh": 11.1,
           "expectedMultiplierLow": 1.161,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 300,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -300,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "080983abc74d739d8bbef5120f99f21735b42a1c140a887f0a7d23c6d2c44026",
       "inputRecordedAtJST": "2026-12-13T13:28:34.497646+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 6,
+        "2": 10,
+        "3": 13,
+        "4": 4,
+        "5": 11,
+        "6": 8,
+        "7": 2,
+        "8": 1,
+        "9": 7,
+        "10": 9,
+        "11": 3,
+        "12": 5,
+        "13": 12
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20567,8 +20885,8 @@
           "oddsHigh": 4.0,
           "expectedMultiplierLow": 1.118,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20579,11 +20897,11 @@
           "oddsHigh": 11.1,
           "expectedMultiplierLow": 1.161,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20610,8 +20928,8 @@
           "oddsHigh": 13.4,
           "expectedMultiplierLow": 1.717,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20622,8 +20940,8 @@
           "oddsHigh": 14.7,
           "expectedMultiplierLow": 1.592,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "trio",
@@ -20634,21 +20952,38 @@
           "oddsHigh": 32.2,
           "expectedMultiplierLow": 1.7835553931209946,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 300,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -300,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "1a470f805d4d3942c4639b75cc65f4ca45221721aaf350fd88d5943b61fba40d",
       "inputRecordedAtJST": "2026-12-13T13:38:37.551941+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 13,
+        "2": 4,
+        "3": 5,
+        "4": 14,
+        "5": 11,
+        "6": 16,
+        "7": 8,
+        "8": 3,
+        "9": 10,
+        "10": 12,
+        "11": 2,
+        "12": 9,
+        "13": 6,
+        "14": 7,
+        "15": 1,
+        "16": 15
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20659,8 +20994,8 @@
           "oddsHigh": 13.4,
           "expectedMultiplierLow": 1.717,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20671,11 +21006,11 @@
           "oddsHigh": 14.7,
           "expectedMultiplierLow": 1.592,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20702,8 +21037,26 @@
       "torigami": null,
       "inputFingerprint": "4c80c2756bf468b43dc6fbd9ac9299876d34814a061ac92a7739228ae9003bb6",
       "inputRecordedAtJST": "2026-12-13T13:48:34.348715+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 16,
+        "2": 1,
+        "3": 6,
+        "4": 7,
+        "5": 2,
+        "6": 15,
+        "7": 14,
+        "8": 11,
+        "9": 8,
+        "10": 12,
+        "11": 4,
+        "12": 5,
+        "13": 3,
+        "14": 10,
+        "15": 9,
+        "16": 13,
+        "17": 17
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20714,8 +21067,8 @@
           "oddsHigh": 13.2,
           "expectedMultiplierLow": 2.083,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20726,11 +21079,11 @@
           "oddsHigh": 17.7,
           "expectedMultiplierLow": 1.611,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20757,8 +21110,8 @@
           "oddsHigh": 19.4,
           "expectedMultiplierLow": 1.222,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20769,21 +21122,37 @@
           "oddsHigh": 16.8,
           "expectedMultiplierLow": 1.149,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 200,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -200,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "cb20a2a725c78328f060e3e01077c00f5fde6d61da2aaa8492a092170151cb41",
       "inputRecordedAtJST": "2026-12-13T13:58:34.357203+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 12,
+        "2": 7,
+        "3": 13,
+        "4": 9,
+        "5": 6,
+        "6": 2,
+        "7": 1,
+        "8": 11,
+        "9": 3,
+        "10": 15,
+        "11": 4,
+        "12": 10,
+        "13": 8,
+        "14": 5,
+        "15": 14
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20794,8 +21163,8 @@
           "oddsHigh": 19.4,
           "expectedMultiplierLow": 1.222,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20806,11 +21175,11 @@
           "oddsHigh": 16.8,
           "expectedMultiplierLow": 1.149,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20837,10 +21206,20 @@
       "torigami": null,
       "inputFingerprint": "9031572627dcb44281b2949a404bedebb1220262a4a09ed893fccefb2ee632e8",
       "inputRecordedAtJST": "2026-12-13T14:08:37.868025+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 3,
+        "2": 6,
+        "3": 5,
+        "4": 7,
+        "5": 1,
+        "6": 2,
+        "7": 8,
+        "8": 4,
+        "9": 9
+      },
       "commonWideReference": [],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20867,8 +21246,8 @@
           "oddsHigh": 15.1,
           "expectedMultiplierLow": 1.211,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20879,8 +21258,8 @@
           "oddsHigh": 22.4,
           "expectedMultiplierLow": 1.108,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "trio",
@@ -20891,21 +21270,37 @@
           "oddsHigh": 21.5,
           "expectedMultiplierLow": 1.1335195280990507,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
       "totalStakeYen": 300,
-      "settled": false,
-      "returnYen": null,
-      "profitYen": null,
-      "hitAny": null,
-      "profitable": null,
-      "torigami": null,
+      "settled": true,
+      "returnYen": 0,
+      "profitYen": -300,
+      "hitAny": false,
+      "profitable": false,
+      "torigami": false,
       "inputFingerprint": "781c9d3b1433f741b0fb9285dc85a37b8a2f20c19089231747eab09c38c0caf9",
       "inputRecordedAtJST": "2026-12-13T14:23:37.266912+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 6,
+        "2": 12,
+        "3": 7,
+        "4": 4,
+        "5": 8,
+        "6": 11,
+        "7": 1,
+        "8": 15,
+        "9": 13,
+        "10": 2,
+        "11": 5,
+        "12": 10,
+        "13": 3,
+        "14": 14,
+        "15": 9
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20916,8 +21311,8 @@
           "oddsHigh": 15.1,
           "expectedMultiplierLow": 1.211,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -20928,11 +21323,11 @@
           "oddsHigh": 22.4,
           "expectedMultiplierLow": 1.108,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -20959,8 +21354,25 @@
       "torigami": null,
       "inputFingerprint": "5a195efaeebc85810ba76ef31d29771d81f26c098bce960929c749a274b16f91",
       "inputRecordedAtJST": "2026-12-13T14:33:38.837134+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 8,
+        "2": 9,
+        "3": 3,
+        "4": 4,
+        "5": 6,
+        "6": 7,
+        "7": 13,
+        "8": 12,
+        "9": 2,
+        "10": 10,
+        "11": 5,
+        "12": 11,
+        "13": 1,
+        "14": 16,
+        "15": 15,
+        "16": 14
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -20971,11 +21383,11 @@
           "oddsHigh": 17.5,
           "expectedMultiplierLow": 1.192,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -21002,10 +21414,23 @@
       "torigami": null,
       "inputFingerprint": "c604778b8411abdc2e203a79b5006203c79508f977c2543ec717548659204a2c",
       "inputRecordedAtJST": "2026-12-13T14:49:41.781547+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 10,
+        "2": 9,
+        "3": 12,
+        "4": 2,
+        "5": 8,
+        "6": 3,
+        "7": 4,
+        "8": 6,
+        "9": 5,
+        "10": 1,
+        "11": 7,
+        "12": 11
+      },
       "commonWideReference": [],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -21032,8 +21457,20 @@
       "torigami": null,
       "inputFingerprint": "09d1a2c6ee72e8e9f5b9b4d8bb0f7f88ef615d2a25f1c572584de8daff020fbe",
       "inputRecordedAtJST": "2026-12-13T14:59:25.558801+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 10,
+        "2": 5,
+        "3": 4,
+        "4": 3,
+        "5": 9,
+        "6": 8,
+        "7": 2,
+        "8": 1,
+        "9": 7,
+        "10": 11,
+        "11": 6
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -21044,11 +21481,11 @@
           "oddsHigh": 13.2,
           "expectedMultiplierLow": 1.153,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -21075,8 +21512,25 @@
       "torigami": null,
       "inputFingerprint": "c43fab7b43106f426f5209a7383b9b5e3994089cc6d0f4d8ffa05302e55813c6",
       "inputRecordedAtJST": "2026-12-13T15:08:30.872616+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 15,
+        "2": 4,
+        "3": 13,
+        "4": 11,
+        "5": 7,
+        "6": 9,
+        "7": null,
+        "8": 5,
+        "9": 2,
+        "10": 1,
+        "11": 12,
+        "12": 14,
+        "13": 8,
+        "14": 6,
+        "15": 10,
+        "16": 3
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -21087,8 +21541,8 @@
           "oddsHigh": 27.1,
           "expectedMultiplierLow": 1.554,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         },
         {
           "betType": "wide",
@@ -21099,11 +21553,11 @@
           "oddsHigh": 31.0,
           "expectedMultiplierLow": 1.629,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -21130,10 +21584,29 @@
       "torigami": null,
       "inputFingerprint": "404f7b2a3074b8259d2c9ae6b48ea25597e67268b0333e3f9fdb653f6893acd8",
       "inputRecordedAtJST": "2026-12-13T15:28:26.232784+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 1,
+        "2": 5,
+        "3": 13,
+        "4": 9,
+        "5": 2,
+        "6": 7,
+        "7": 4,
+        "8": 6,
+        "9": 3,
+        "10": 8,
+        "11": 12,
+        "12": 10,
+        "13": 11,
+        "14": 16,
+        "15": 18,
+        "16": 15,
+        "17": 14,
+        "18": 17
+      },
       "commonWideReference": [],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
@@ -21160,8 +21633,24 @@
       "torigami": null,
       "inputFingerprint": "045c1f346ac74a3b446a8e5807a37c5c9e43262cb864af4dbee00e55cb75b225",
       "inputRecordedAtJST": "2026-12-13T15:49:33.289555+09:00",
-      "resultState": "awaiting_results",
-      "actualFinish": {},
+      "resultState": "matched",
+      "actualFinish": {
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 11,
+        "5": 6,
+        "6": 8,
+        "7": 10,
+        "8": 9,
+        "9": 5,
+        "10": 7,
+        "11": 12,
+        "12": 15,
+        "13": 14,
+        "14": 13,
+        "15": 1
+      },
       "commonWideReference": [
         {
           "betType": "wide",
@@ -21172,8 +21661,8 @@
           "oddsHigh": 11.2,
           "expectedMultiplierLow": 1.298,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": true,
+          "payoutYen": 580
         },
         {
           "betType": "wide",
@@ -21184,11 +21673,11 @@
           "oddsHigh": 17.6,
           "expectedMultiplierLow": 1.179,
           "unitYen": 100,
-          "hit": null,
-          "payoutYen": null
+          "hit": false,
+          "payoutYen": 0
         }
       ],
-      "referenceSettled": false
+      "referenceSettled": true
     },
     {
       "raceDate": "2026-12-13",
