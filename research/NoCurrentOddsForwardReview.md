@@ -1,10 +1,10 @@
 # No-current-odds prospective validation (research only)
 
 Status: prospective_descriptive_only
-Source strict audit: 2026-12-12T21:00:01+09:00
-First-frozen T-10 shadows: 102
+Source strict audit: 2026-12-13T11:18:25+09:00
+First-frozen T-10 shadows: 113
 Independently matched: 100
-Eligible formal captures since 2026-11-23: 102
+Eligible formal captures since 2026-11-23: 112
 Missing candidate shadows: 0
 Capture coverage: 100.0%
 Quality issues in strict audit: 89

@@ -1,11 +1,11 @@
 # Market-anchored prospective first-T10 research
 
 Status: prospective_descriptive_only
-Audit: 2026-12-12T21:00:01+09:00
-First-frozen market snapshots: 102
+Audit: 2026-12-13T11:18:25+09:00
+First-frozen market snapshots: 113
 Matched market-calibrated: 100
 Matched history-augmented: 100
-Expected aligned formal captures: 102
+Expected aligned formal captures: 112
 Missing market-anchor shadows: 0
 Candidate capture coverage: 100.0%
 
