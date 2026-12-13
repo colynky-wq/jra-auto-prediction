@@ -2,23 +2,23 @@
 
 Status: first_frozen_descriptive_only
 Model: longshot-top3-market-residual-v1-20261123
-Verified audit: 2026-12-13T16:14:52+09:00
+Verified audit: 2026-12-13T16:37:06+09:00
 Eligible formal races: 137
 First-frozen specialist captures: 137
 Capture coverage: 100.0%
 Missing specialist captures: 0
-Matched races with unpopular runners: 100
-Matched unpopular runners: 875
-Underdogs actually finishing Top3: 83
+Matched races with unpopular runners: 133
+Matched unpopular runners: 1160
+Underdogs actually finishing Top3: 112
 
 | Metric | Original market | Current AI | Longshot specialist |
 |---|---:|---:|---:|
-| Underdog Top3 Brier (equal-race) | 0.08602370978423879 | 0.08499981374491661 | 0.08498219382623987 |
-| Top longshot finishing Top3 | 24 | 22 | 24 |
+| Underdog Top3 Brier (equal-race) | 0.08910179812173206 | 0.08815055426562313 | 0.08804145013661319 |
+| Top longshot finishing Top3 | 30 | 26 | 30 |
 
-Paired candidate minus T10 market: {'pairedRaces': 100, 'meanBrierDelta': -0.00104152, 'betterRaces': 48, 'worseRaces': 52, 'bootstrap95Pct': [-0.0023943, 0.00016127]}
+Paired candidate minus T10 market: {'pairedRaces': 133, 'meanBrierDelta': -0.00106035, 'betterRaces': 63, 'worseRaces': 70, 'bootstrap95Pct': [-0.00228031, 7.354e-05]}
 
-Paired candidate minus formal AI: {'pairedRaces': 100, 'meanBrierDelta': -1.762e-05, 'betterRaces': 49, 'worseRaces': 51, 'bootstrap95Pct': [-0.00056731, 0.00052099]}
+Paired candidate minus formal AI: {'pairedRaces': 133, 'meanBrierDelta': -0.0001091, 'betterRaces': 72, 'worseRaces': 61, 'bootstrap95Pct': [-0.00063493, 0.00037264]}
 
 Associations are NOT proof of the causes of an upset.
 No ROI, auto picks, model activation or betting.

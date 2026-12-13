@@ -3,12 +3,12 @@
 **Status: BLOCKED — no current H1-H4 research result.**
 The prior verified research report has been superseded, not carried forward as today's result.
 
-Source audit: 2026-12-13T16:14:52+09:00
+Source audit: 2026-12-13T16:37:06+09:00
 Projection: verified; current counts: True
 Block reason: aligned input-quality failures
 Official-quality missing T-10 captures: 81
 Invalid T-10 captures: 0
-Quality issue types: capture_missing_after_window, schedule_integrity
+Quality issue types: capture_missing_after_window, schedule_integrity, settlement_integrity
 
 Formal T-10 captures cannot be reconstructed after their windows.
 No H1-H4 diagnostics, forecasts, model settings, stake sizing, or beta

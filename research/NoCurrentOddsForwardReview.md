@@ -1,19 +1,19 @@
 # No-current-odds prospective validation (research only)
 
 Status: prospective_descriptive_only
-Source strict audit: 2026-12-13T16:14:52+09:00
+Source strict audit: 2026-12-13T16:37:06+09:00
 First-frozen T-10 shadows: 137
-Independently matched: 100
+Independently matched: 133
 Eligible formal captures since 2026-11-23: 137
 Missing candidate shadows: 0
 Capture coverage: 100.0%
-Quality issues in strict audit: 89
+Quality issues in strict audit: 90
 
 | Event | Races | Formal AI Brier | Market T10 Brier | Odds-free Brier | Challenger - formal AI | Paired race bootstrap 95% |
 |---|---:|---:|---:|---:|---:|---|
-| win | 100 | 0.06114055 | 0.06137405 | 0.065891 | 0.00475045 | [0.00138338, 0.00834654] |
-| top2 | 100 | 0.10226328 | 0.10234191 | 0.11365156 | 0.01138828 | [0.00644233, 0.01629888] |
-| top3 | 100 | 0.13588289 | 0.13663627 | 0.15033756 | 0.01445467 | [0.00800369, 0.02099208] |
+| win | 133 | 0.06225044 | 0.06246468 | 0.06597214 | 0.0037217 | [0.00084326, 0.00654791] |
+| top2 | 133 | 0.10378158 | 0.10391104 | 0.11338491 | 0.00960333 | [0.00559617, 0.0137881] |
+| top3 | 133 | 0.1375539 | 0.13857177 | 0.15113213 | 0.01357823 | [0.00826606, 0.01890824] |
 
 No model promotion or automatic wagers; first-frozen future evidence only.
 Capture coverage measures only aligned formal races after candidate activation.
