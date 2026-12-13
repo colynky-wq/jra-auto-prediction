@@ -8,7 +8,7 @@ import pandas as pd
 
 from research_longshot_forward import (JST, load, stamp, read, digest, live_inputs, check_time,
     write_first, check_record, reconcile, HISTORY_SHA, prior_features, closing)
-from research_longshot_joint import REPORT, prepared, predict_frozen, reprice
+from research_longshot_joint import REPORT, prepared, predict_frozen, reprice, infer
 
 MODEL = REPORT/'joint_model.json'
 
@@ -22,6 +22,20 @@ def choose(d,prob,price,name):
                 odds=two[price].tolist(),eligible=bool(n))
 
 
+def comparison_spec(enabled):
+    model=read(MODEL)
+    if enabled:
+        model['simple']=read(REPORT.parent/'longshot_signal_20261213/simple.json')
+    return model
+
+
+def agreed(primary,alternative):
+    shared=dict(primary,rule='both')
+    if not alternative['eligible']:
+        shared.update(numbers=[],yen=[],eligible=False)
+    return shared
+
+
 def plans(field,model):
     field=field.copy()
     field['estimate']=closing(field,model['price'])
@@ -29,12 +43,19 @@ def plans(field,model):
     if d.empty:
         return []
     d['joint']=reprice(d,'combined')
-    return [choose(d,'combined','odds','quoted'),choose(d,'combined','estimate','priceOnly'),
+    rows=[choose(d,'combined','odds','quoted'),choose(d,'combined','estimate','priceOnly'),
             choose(d,'joint','estimate','joint')]
+    if 'simple' in model:
+        d['simple']=infer(d.assign(pace=d.market),model['simple'])
+        alt=choose(d,'simple','odds','simple')
+        rows.extend([alt,agreed(rows[0],alt)])
+    return rows
 
 
 def record(args):
-    spec=read(MODEL)
+    enabled=getattr(args,'compare',False)
+    version='signal-20261213' if enabled else 'joint-20261213'
+    spec=comparison_spec(enabled)
     raw=load(args.root,args.day,args.race)
     race=raw['prediction']
     h=live_inputs(race)
@@ -47,25 +68,25 @@ def record(args):
     check_time(race,now,spec)
     if stamp(raw['recordedAtJST'])>now:
         raise ValueError('future capture')
-    data=dict(researchOnly=True,version='joint-20261213',day=args.day,id=args.race,created=now.isoformat(),
+    data=dict(researchOnly=True,version=version,day=args.day,id=args.race,created=now.isoformat(),
               deadline=deadline.isoformat(),model=digest(spec),source=raw['fingerprint'],
               roster={str(x['number']):x['name'] for x in race['horses']},candidates=choices,
               decisions={x['rule']:{'selected':x['eligible']} for x in choices})
     data['fingerprint']=digest(data)
-    path=args.folder/'joint-20261213'/args.day/(args.race+'.json')
+    path=args.folder/version/args.day/(args.race+'.json')
     if not write_first(path,data,deadline,lambda:datetime.now(JST)):
         raise ValueError('late forecast')
     return path
 
 
 def settle(args):
-    spec=read(MODEL)
     data=read(args.record)
     check_record(data)
+    spec=comparison_spec(data['version']=='signal-20261213')
     raw=load(args.root,data['day'],data['id'])
     race=raw['prediction']
     live_inputs(race)
-    if (data['version']!='joint-20261213' or data['model']!=digest(spec) or raw['fingerprint']!=data['source']
+    if (data['version'] not in ('signal-20261213','joint-20261213') or data['model']!=digest(spec) or raw['fingerprint']!=data['source']
             or stamp(raw['recordedAtJST'])>stamp(data['created'])
             or check_time(race,stamp(data['created']),spec)!=stamp(data['deadline'])):
         raise ValueError('source changed')
@@ -84,6 +105,7 @@ if __name__=='__main__':
         for key in paths:
             cmd.add_argument('--'+key,type=Path,required=True)
         if mode=='record':
+            cmd.add_argument('--compare',action='store_true',help='also record reduced-model and common-entry decisions')
             cmd.add_argument('--day',required=True)
             cmd.add_argument('--race',required=True)
     args=parser.parse_args()
