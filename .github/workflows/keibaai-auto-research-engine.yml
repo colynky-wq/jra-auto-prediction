@@ -1,0 +1,46 @@
+name: KeibaAI Read-only Auto Research Engine
+
+on:
+  pull_request:
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-auto-research-engine.yml'
+  push:
+    branches: ['research/auto-engine-v1-20261216']
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-auto-research-engine.yml'
+  workflow_dispatch:
+  schedule:
+    # Monday 21:45 JST, after existing daily research.
+    - cron: '45 12 * * 1'
+
+permissions:
+  contents: read
+concurrency:
+  group: keibaai-auto-research-engine-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Unit tests
+        run: python research/auto_engine/test_auto_research_engine.py -v
+      - name: Analyze immutable snapshot
+        run: python research/auto_engine/auto_research_engine.py --output "$RUNNER_TEMP/keibaai-research"
+      - name: Publish summary
+        run: cat "$RUNNER_TEMP/keibaai-research/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-auto-research-${{ github.sha }}
+          path: ${{ runner.temp }}/keibaai-research/
+          retention-days: 30
+          if-no-files-found: error
