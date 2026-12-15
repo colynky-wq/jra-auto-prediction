@@ -44,6 +44,20 @@ def summarize(rows):
         score[m]={"logloss":mean([x["loss"] for x in rr]),"brier":mean([x["brier"] for x in rr]),
                   "top1Coverage":mean([x["top1"] for x in rr]),"top3Coverage":mean([x["top3"] for x in rr]),
                   "top3PredictedMass":mean([x["mass3"] for x in rr])}
+    diagnostics={}
+    for k in (1,3,5,"variable15cap5"):
+        entries=[r["coverage"][str(k)] for r in rows]
+        stake=100*sum(x[2] for x in entries)
+        payouts=[r["payout"]*x[1] for r,x in zip(rows,entries)]
+        total=sum(payouts)
+        big=sorted(payouts,reverse=True)
+        diagnostics[str(k)]={"meanCount":mean([x[2] for x in entries]),
+                             "meanPredictedCoverage":mean([x[0] for x in entries]),
+                             "observedCoverage":mean([x[1] for x in entries]),
+                             "retrospectivePaperStakeYen":stake,"retrospectivePaperPayoutYen":total,
+                             "retrospectivePaperROI":total/stake if stake else None,
+                             "retrospectivePaperROIWithoutLargestPayout":(total-sum(big[:1]))/stake if stake else None,
+                             "retrospectivePaperROIWithoutLargestTwoPayouts":(total-sum(big[:2]))/stake if stake else None}
     return {"n":n,"days":len({r["day"] for r in rows}),"models":score,
             "winningQuoteQuartiles":quantiles([r["winningQuote"] for r in rows]),
             "winningPayoutYenQuartiles":quantiles([r["payout"] for r in rows]),
@@ -51,10 +65,7 @@ def summarize(rows):
             "marketTop3MassMean":mean([r["marketMass3"] for r in rows]),
             "effectiveOutcomesMedian":statistics.median(r["effectiveOutcomes"] for r in rows),
             "coherentMinusDirectLogloss":mean([r["model"]["frozen_coherent"]["loss"]-r["model"]["market_trio_direct"]["loss"] for r in rows]),
-            "coverageDiagnostics":{str(k):{"meanCount":mean([r["coverage"][str(k)][2] for r in rows]),
-                                      "meanPredictedCoverage":mean([r["coverage"][str(k)][0] for r in rows]),
-                                      "observedCoverage":mean([r["coverage"][str(k)][1] for r in rows])}
-                                   for k in (1,3,5,"variable15cap5")}}
+            "coverageDiagnostics":diagnostics}
 
 def run(root):
     audit=read(root/"AlignedPortfolioReview.json")
@@ -120,9 +131,9 @@ def run(root):
             "byChaos":groups,"byMarketConcentration":bands,"exclusions":exclusions,
             "limits":["Quote probabilities normalized from reciprocal odds, not calibrated true probabilities.",
                       "Coverage-set comparison uses previously observed races; not independently preregistered.",
-                      "No real or simulated monetary purchase decisions, no ROI claims, no tuning.",
+                      "Retrospective paper settlement only, equal nominal unit per outcome; total stakes differ. No live selection, recommendations or tuning.",
                       "Fixed 15% target and cap 5 are illustrative diagnostics, not optimal settings.",
-                      "Historical audit issues remain; not proof of profitability."]}
+                      "Historical audit issues remain; retrospective paper ROI is not proof of profitability."]}
 
 def main():
     p=argparse.ArgumentParser()
