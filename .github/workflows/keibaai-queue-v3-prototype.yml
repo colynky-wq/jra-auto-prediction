@@ -1,0 +1,37 @@
+name: KeibaAI Research Queue v3 Prototype
+on:
+  push:
+    branches: ['research/auto-queue-v3-20261216']
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-queue-v3-prototype.yml'
+permissions:
+  contents: read
+concurrency:
+  group: keibaai-queue-v3-prototype-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Tests
+        run: python research/auto_engine/test_queue_v3.py -v
+      - name: Run bounded first stage
+        run: python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue" --max-jobs 1
+      - name: Resume remaining stages
+        run: python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue"
+      - name: Verify no duplicate computation
+        run: python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-queue-v3-${{ github.sha }}
+          path: ${{ runner.temp }}/keibaai-queue/
+          retention-days: 30
+          if-no-files-found: error
