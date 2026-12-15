@@ -1,0 +1,26 @@
+name: KeibaAI Trio Market Calibration (one-off)
+on:
+  push:
+    branches: ['research/trio-market-calibration-20261216']
+    paths: ['research/auto_engine/trio_market_calibration.py','research/auto_engine/test_trio_market_calibration.py','.github/workflows/keibaai-trio-market-calibration.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python research/auto_engine/test_trio_market_calibration.py -v
+      - run: python research/auto_engine/trio_market_calibration.py --output "$RUNNER_TEMP/trio-calibration.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trio-market-calibration-${{ github.sha }}
+          path: ${{ runner.temp }}/trio-calibration.json
+          if-no-files-found: error
+          retention-days: 30
