@@ -1,0 +1,20 @@
+name: Research supervisor v4 tests (one-off)
+on:
+  push:
+    branches: [research/accelerated-supervisor-v4-20261217]
+    paths: [.github/workflows/research-supervisor-v4-20261217.yml]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/supervisor_v4
+      - name: Test scheduler and replay initial research registry
+        run: |
+          python -u research/supervisor_v4/supervisor.py --test
+          python -u research/supervisor_v4/supervisor.py research/supervisor_v4/registry.json
