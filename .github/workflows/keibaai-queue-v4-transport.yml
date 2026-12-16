@@ -1,0 +1,118 @@
+name: KeibaAI Research Queue v4 Transport Prototype
+on:
+  push:
+    branches: ['research/auto-queue-v4-20261216']
+    paths:
+      - '.github/workflows/keibaai-queue-v4-transport.yml'
+      - 'research/auto_engine/V4_TRANSPORT.md'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: keibaai-queue-v4-transport-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  SOURCE_COMMIT: c3984c40a6f512155e02e69747b7b6c44e4a9096
+jobs:
+  partial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Produce partial checkpoint
+        shell: bash
+        run: |
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/checkpoint" --max-jobs 1 | tee "$RUNNER_TEMP/stage.log"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          q=json.loads((root/"checkpoint/queue.json").read_text())
+          status=json.loads(next(l.split("QUEUE_STATUS ",1)[1] for l in (root/"stage.log").read_text().splitlines() if l.startswith("QUEUE_STATUS ")))
+          assert q["sourceCommit"]==os.environ["SOURCE_COMMIT"]
+          assert q["jobs"]["audit"]["status"]=="completed"
+          assert q["jobs"]["model_comparison"]["status"]=="pending"
+          assert q["jobs"]["feature_inventory"]["status"]=="pending"
+          assert status["dispatched"]==1
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partial-checkpoint
+          path: ${{ runner.temp }}/checkpoint/
+          retention-days: 30
+          if-no-files-found: error
+  resume:
+    needs: partial
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: partial-checkpoint
+          path: ${{ runner.temp }}/checkpoint
+      - name: Resume on independent runner
+        shell: bash
+        run: |
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/checkpoint" | tee "$RUNNER_TEMP/stage.log"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          lines=(root/"stage.log").read_text().splitlines()
+          status=json.loads(next(l.split("QUEUE_STATUS ",1)[1] for l in lines if l.startswith("QUEUE_STATUS ")))
+          assert "SKIP VERIFIED audit" in lines
+          assert status["dispatched"]==2 and status["status"]=="registered_jobs_complete"
+          assert all(s=="completed" for s in status["jobs"].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resumed-checkpoint
+          path: ${{ runner.temp }}/checkpoint/
+          retention-days: 30
+          if-no-files-found: error
+  restore_prior_run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Download verified prior run checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: '49617045700'
+          name: keibaai-queue-v3-c3984c40a6f512155e02e69747b7b6c44e4a9096
+          path: ${{ runner.temp }}/checkpoint
+      - name: Verify cross-run resume with no duplicate compute
+        shell: bash
+        run: |
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/checkpoint" | tee "$RUNNER_TEMP/stage.log"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          lines=(root/"stage.log").read_text().splitlines()
+          status=json.loads(next(l.split("QUEUE_STATUS ",1)[1] for l in lines if l.startswith("QUEUE_STATUS ")))
+          assert status["dispatched"]==0 and status["status"]=="registered_jobs_complete"
+          assert all(s=="completed" for s in status["jobs"].values())
+          assert all("SKIP VERIFIED "+j in lines for j in status["jobs"])
+          PY
