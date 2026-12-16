@@ -1,0 +1,109 @@
+name: KeibaAI research checkpoint portability prototype
+on:
+  push:
+    branches: ['research/accelerated-loop-checkpoint-20261216']
+    paths: ['.github/workflows/keibaai-loop-checkpoint-prototype.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: keibaai-loop-checkpoint-prototype
+  cancel-in-progress: false
+env:
+  SOURCE_COMMIT: c3984c40a6f512155e02e69747b7b6c44e4a9096
+jobs:
+  first-stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check original queue tests
+        run: python research/auto_engine/test_queue_v3.py -v
+      - name: Run exactly one stage
+        run: python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue" --max-jobs 1
+      - name: Assert partial checkpoint
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          d = json.loads((Path(os.environ["RUNNER_TEMP"])/"keibaai-queue"/"queue.json").read_text())
+          assert d["sourceCommit"] == os.environ["SOURCE_COMMIT"]
+          assert [d["jobs"][k]["status"] for k in ("audit","model_comparison","feature_inventory")] == ["completed","pending","pending"]
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-loop-partial
+          path: ${{ runner.temp }}/keibaai-queue/
+          retention-days: 7
+          if-no-files-found: error
+  resume-separate-runner:
+    needs: first-stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: keibaai-loop-partial
+          path: ${{ runner.temp }}/keibaai-queue
+      - name: Resume and verify completed stage is skipped
+        run: |
+          set -o pipefail
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue" | tee "$RUNNER_TEMP/resume.log"
+          grep -Fx 'SKIP VERIFIED audit' "$RUNNER_TEMP/resume.log"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          d = json.loads((Path(os.environ["RUNNER_TEMP"])/"keibaai-queue"/"queue.json").read_text())
+          assert d["sourceCommit"] == os.environ["SOURCE_COMMIT"]
+          assert all(j["status"] == "completed" for j in d["jobs"].values())
+          PY
+      - name: Verify completed queue skips all work
+        run: |
+          set -o pipefail
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/keibaai-queue" | tee "$RUNNER_TEMP/skip.log"
+          grep -Fx 'SKIP VERIFIED audit' "$RUNNER_TEMP/skip.log"
+          grep -Fx 'SKIP VERIFIED model_comparison' "$RUNNER_TEMP/skip.log"
+          grep -Fx 'SKIP VERIFIED feature_inventory' "$RUNNER_TEMP/skip.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keibaai-loop-resumed
+          path: ${{ runner.temp }}/keibaai-queue/
+          retention-days: 7
+          if-no-files-found: error
+  restore-prior-workflow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49617045700'
+          name: keibaai-queue-v3-c3984c40a6f512155e02e69747b7b6c44e4a9096
+          path: ${{ runner.temp }}/prior-queue
+      - name: Verify exact-commit prior workflow checkpoint without recomputation
+        run: |
+          set -o pipefail
+          python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/prior-queue" | tee "$RUNNER_TEMP/prior.log"
+          grep -Fx 'SKIP VERIFIED audit' "$RUNNER_TEMP/prior.log"
+          grep -Fx 'SKIP VERIFIED model_comparison' "$RUNNER_TEMP/prior.log"
+          grep -Fx 'SKIP VERIFIED feature_inventory' "$RUNNER_TEMP/prior.log"
