@@ -1,0 +1,94 @@
+name: KeibaAI Research Queue v5 Gate Prototype
+on:
+  push:
+    branches: ['research/auto-queue-v5-20261216']
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-queue-v5-gate.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: keibaai-queue-v5-prototype-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      fresh_action: ${{ steps.decision.outputs.fresh_action }}
+      restored_action: ${{ steps.decision.outputs.restored_action }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 'c3984c40a6f512155e02e69747b7b6c44e4a9096'
+          path: previous-source
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Unit tests
+        run: python research/auto_engine/test_snapshot_gate_v5.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: '49617045700'
+          name: keibaai-queue-v3-c3984c40a6f512155e02e69747b7b6c44e4a9096
+          path: ${{ runner.temp }}/prior-checkpoint
+      - name: Verify fresh and restored gates
+        id: decision
+        run: |
+          python research/auto_engine/snapshot_gate_v5.py --output "$RUNNER_TEMP/fresh.json"
+          python research/auto_engine/snapshot_gate_v5.py --previous-root previous-source --previous-output "$RUNNER_TEMP/prior-checkpoint" --output "$RUNNER_TEMP/restored.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          f=json.loads((root/"fresh.json").read_text())
+          r=json.loads((root/"restored.json").read_text())
+          assert f["action"]=="run" and f["reason"]=="no_previous_snapshot"
+          assert r["action"]=="skip" and r["priorCompleteVerified"] is True
+          assert r["current"]["commit"]!=r["previous"]["commit"]
+          assert r["current"]["key"]==r["previous"]["key"]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("fresh_action="+f["action"]+"\nrestored_action="+r["action"]+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate-decisions
+          path: |
+            ${{ runner.temp }}/fresh.json
+            ${{ runner.temp }}/restored.json
+          retention-days: 30
+          if-no-files-found: error
+  fresh_research:
+    needs: gate
+    if: needs.gate.outputs.fresh_action == 'run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Automatically execute registered research
+        run: python research/auto_engine/queue_v3.py --output "$RUNNER_TEMP/fresh-queue"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fresh-research
+          path: ${{ runner.temp }}/fresh-queue/
+          retention-days: 30
+          if-no-files-found: error
+  restored_research:
+    needs: gate
+    if: needs.gate.outputs.restored_action == 'run'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Unexpected duplicate dispatch
+        run: exit 1
