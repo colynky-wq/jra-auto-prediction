@@ -1,0 +1,33 @@
+name: Research direct trio market audit (one-off)
+on:
+  push:
+    branches: [research/accelerated-direct-trio-audit-20261216]
+    paths: [.github/workflows/research-direct-trio-audit-20261216.yml]
+permissions:
+  contents: read
+concurrency:
+  group: research-direct-trio-audit-20261216
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/direct_trio_audit
+          path: audit-code
+      - uses: actions/checkout@v4
+        with:
+          ref: c3984c40a6f512155e02e69747b7b6c44e4a9096
+          persist-credentials: false
+          path: snapshot
+      - name: Run fixed exploratory audit
+        run: |
+          python -u audit-code/research/direct_trio_audit/audit.py --root snapshot --output "$RUNNER_TEMP/direct_trio_audit.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: direct-trio-audit
+          path: ${{ runner.temp }}/direct_trio_audit.json
+          retention-days: 7
