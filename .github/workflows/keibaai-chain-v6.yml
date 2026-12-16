@@ -1,0 +1,177 @@
+name: KeibaAI Research Chain v6 Prototype
+on:
+  push:
+    branches: ['research/auto-queue-v6-20261216']
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-chain-v6.yml'
+permissions:
+  contents: read
+concurrency:
+  group: keibaai-chain-v6-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  stage_1:
+    outputs:
+      status: ${{ steps.chain.outputs.status }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Unit tests
+        run: python research/auto_engine/test_chain_v6.py -v
+      - name: Advance exactly one registered task
+        id: chain
+        run: |
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/chain"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"chain/controller.json"
+          c=json.loads(p.read_text())
+          assert c["used"]==1 and c["status"]=="ready"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("status="+c["status"]+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-1
+          path: ${{ runner.temp }}/chain/
+          retention-days: 30
+          if-no-files-found: error
+  stage_2:
+    needs: stage_1
+    if: needs.stage_1.outputs.status == 'ready'
+    outputs:
+      status: ${{ steps.chain.outputs.status }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage-1
+          path: ${{ runner.temp }}/chain
+      - name: Advance exactly one registered task
+        id: chain
+        run: |
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/chain"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"chain/controller.json"
+          c=json.loads(p.read_text())
+          assert c["used"]==2 and c["status"]=="ready"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("status="+c["status"]+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-2
+          path: ${{ runner.temp }}/chain/
+          retention-days: 30
+          if-no-files-found: error
+  stage_3:
+    needs: stage_2
+    if: needs.stage_2.outputs.status == 'ready'
+    outputs:
+      status: ${{ steps.chain.outputs.status }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage-2
+          path: ${{ runner.temp }}/chain
+      - name: Advance exactly one registered task
+        id: chain
+        run: |
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/chain"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"chain/controller.json"
+          c=json.loads(p.read_text())
+          assert c["used"]==3 and c["status"]=="complete"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("status="+c["status"]+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-3
+          path: ${{ runner.temp }}/chain/
+          retention-days: 30
+          if-no-files-found: error
+  budget_probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Confirm one-stage cap and no repeat work
+        run: |
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/cap" --limit 1
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/cap" --limit 1
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"cap"
+          c=json.loads((p/"controller.json").read_text())
+          q=json.loads((p/"queue.json").read_text())
+          assert c["used"]==1 and c["status"]=="budget_exhausted"
+          assert q["jobs"]["audit"]["status"]=="completed"
+          assert q["jobs"]["model_comparison"]["status"]=="pending"
+          assert q["jobs"]["feature_inventory"]["status"]=="pending"
+          PY
+      - name: Refuse changed budget
+        run: |
+          if python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/cap" --limit 3; then
+            echo "unexpected acceptance"; exit 1
+          fi
+  verify_complete:
+    needs: stage_3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage-3
+          path: ${{ runner.temp }}/chain
+      - name: Completed chain stays complete
+        run: |
+          python research/auto_engine/chain_v6.py --output "$RUNNER_TEMP/chain"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"chain"
+          c=json.loads((p/"controller.json").read_text())
+          q=json.loads((p/"queue.json").read_text())
+          assert c["used"]==3 and c["status"]=="complete"
+          assert all(s["status"]=="completed" for s in q["jobs"].values())
+          PY
