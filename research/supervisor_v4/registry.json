@@ -1,0 +1,81 @@
+{
+  "version": "supervisor-v4-20261217",
+  "researchOnly": true,
+  "maxCycles": 3,
+  "jobs": [
+    {
+      "id": "direct-trio-source-audit",
+      "priority": 10,
+      "status": "verified",
+      "evidence": "https://github.com/colynky-wq/jra-auto-prediction/commit/45b5a9c59c214bbf41c963b8e31b58df74d00db0",
+      "dependsOn": [],
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "cross-pool-freshness-audit",
+      "priority": 11,
+      "status": "verified",
+      "evidence": "https://github.com/colynky-wq/jra-auto-prediction/commit/46714ac7ae857f2ee976ac61fc88478fffff0619",
+      "dependsOn": [
+        "direct-trio-source-audit"
+      ],
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "official-archive-coverage",
+      "priority": 12,
+      "status": "verified",
+      "evidence": "https://github.com/colynky-wq/jra-auto-prediction/commit/a7358b01c98b958b86e8a03c23944850abd691f5",
+      "dependsOn": [
+        "cross-pool-freshness-audit"
+      ],
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "official-wide-evidence-integrity",
+      "priority": 20,
+      "status": "pending",
+      "dependsOn": [
+        "official-archive-coverage"
+      ],
+      "scope": "Review source hashes, capture chronology, cohort exclusions and immutable evidence only; 52 matched records are exploratory.",
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "upstream-feature-provenance",
+      "priority": 30,
+      "status": "pending",
+      "dependsOn": [],
+      "scope": "Check date cutoffs and historical input lineage, distinguish absent metadata from absent features; no tuning.",
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "audit-issue-classification",
+      "priority": 40,
+      "status": "pending",
+      "dependsOn": [],
+      "scope": "Classify existing 90 quality issues and identify evidence required for resolution, without mutating source records.",
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "official-trio-cohort-review",
+      "priority": 50,
+      "status": "blocked",
+      "reason": "data",
+      "dependsOn": [
+        "official-archive-coverage"
+      ],
+      "scope": "One official record only; reopen only on newly verified independent coverage, as a new input revision.",
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    },
+    {
+      "id": "prospective-independent-validation",
+      "priority": 60,
+      "status": "blocked",
+      "reason": "data",
+      "dependsOn": [],
+      "scope": "Requires independently matched frozen records after 2026-12-16 and locked protocol; no reuse of prior exploratory data.",
+      "inputCommit": "c3984c40a6f512155e02e69747b7b6c44e4a9096"
+    }
+  ]
+}
