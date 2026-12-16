@@ -1,0 +1,60 @@
+name: KeibaAI Research Selector v7 Prototype
+on:
+  push:
+    branches: ['research/auto-queue-v7-20261216']
+    paths:
+      - 'research/auto_engine/**'
+      - '.github/workflows/keibaai-selector-v7.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: keibaai-selector-v7-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  selector:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: '36600f5f639b91123a0790506b97ada702d330eb'
+          path: prior-source
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Unit tests
+        run: python research/auto_engine/test_selector_v7.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: '49710387652'
+          name: stage-3
+          path: ${{ runner.temp }}/v6-complete
+      - name: Select and run one research task based on evidence
+        run: |
+          python research/auto_engine/selector_v7.py --root prior-source --checkpoint "$RUNNER_TEMP/v6-complete" --output "$RUNNER_TEMP/v7"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"v7"
+          plan=json.loads((p/"research_plan.json").read_text())
+          report=json.loads((p/"missingness.json").read_text())
+          assert plan["dispatched"]==1
+          assert plan["proposals"][0]["status"]=="completed"
+          assert report["total"]["races"]==257 and report["total"]["horseRows"]==3604
+          assert report["total"]["missingBodyWeight"]==490
+          assert report["total"]["missingBodyWeightChange"]==607
+          assert report["total"]["missingWinOddsFreshness"]==146
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selector-v7-evidence
+          path: ${{ runner.temp }}/v7/
+          retention-days: 30
+          if-no-files-found: error
