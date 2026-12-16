@@ -1,0 +1,32 @@
+name: Research cross-pool freshness audit (one-off)
+on:
+  push:
+    branches: [research/accelerated-cross-pool-freshness-20261216]
+    paths: [.github/workflows/research-cross-pool-freshness-20261216.yml]
+permissions:
+  contents: read
+concurrency:
+  group: research-cross-pool-freshness-20261216
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/cross_pool_freshness
+          path: audit-code
+      - uses: actions/checkout@v4
+        with:
+          ref: c3984c40a6f512155e02e69747b7b6c44e4a9096
+          persist-credentials: false
+          path: snapshot
+      - name: Run fixed cross-source audit
+        run: python -u audit-code/research/cross_pool_freshness/audit.py snapshot "$RUNNER_TEMP/cross_pool_freshness.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-pool-freshness
+          path: ${{ runner.temp }}/cross_pool_freshness.json
+          retention-days: 7
