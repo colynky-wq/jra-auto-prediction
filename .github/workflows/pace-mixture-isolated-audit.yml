@@ -1,0 +1,34 @@
+name: Isolated pace mixture audit
+on:
+  push:
+    branches: [research/accelerated-pace-mixture-20261216]
+    paths: ['.github/workflows/pace-mixture-isolated-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pandas pyarrow numpy scipy
+      - run: python research/pace_mixture_experiment.py
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import hashlib
+          from pathlib import Path
+          p=Path('production/production_history.parquet')
+          h=pd.read_parquet(p)
+          print('SHA256',hashlib.sha256(p.read_bytes()).hexdigest())
+          print('ROWS',len(h),'COLUMNS',list(h.columns))
+          print('RACES',h['レースID'].nunique())
+          print('DATES',h['日付'].min(),h['日付'].max())
+          print('DUPLICATE RUNNERS',int(h.duplicated(['レースID','馬番']).sum()))
+          print('SAME DAY HORSES',int(h.duplicated(['日付','馬キー'],keep=False).sum()))
+          PY
