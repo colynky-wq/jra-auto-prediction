@@ -12,6 +12,7 @@ from horse_identity_runtime import assign_horse_keys
 from jra_entry_source import JRAEntryAccessRestricted, JRAEntryUnavailable
 from jra_win_odds_source import JRAAccessRestricted, fetch_jra_win_odds
 from live_capture_policy import FORMAL_TIMING_MARKER
+from jra_programme_schedule import require_current_entry
 from win_odds_freshness import WinOddsFreshnessError, validate_win_odds_freshness
 from win_odds_retry import WinOddsFetchError, retryable_win_odds_failure
 
@@ -187,7 +188,9 @@ def predict_live_race_topk(
     target_date: pd.Timestamp,
 ) -> pd.DataFrame:
     """Parallel read-only live prediction with Win + Top2 + Top3 probabilities."""
-    race = base.fetch_meta(race)
+    # The provisional official programme is checked against the actual entry below.
+    if race.get('_schedule_source') != 'jra_programme_provisional':
+        race = base.fetch_meta(race)
     rid = race["race_id"]
 
     if race.get("surface") == "障" or "障害" in str(race.get("race_name", "")):
@@ -219,6 +222,7 @@ def predict_live_race_topk(
     if entry_bundle is None:
         entry_bundle = base.fetch_jra_entry_table(rid, base.TARGET_DATE8, base.JST)
     entries, entry_time, entry_url = entry_bundle
+    require_current_entry(race, base.TARGET_DATE8, entries.attrs.get('jraScheduleEvidence'))
     print("JRA official entry parsed:", len(entries), "fetched_at:", entry_time)
     print("JRA entry URL:", entry_url)
     research_entry_evidence = entries.attrs.get('allBetEntryEvidence')
