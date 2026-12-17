@@ -1,0 +1,42 @@
+name: KeibaAI Frozen Market Daily
+on:
+  schedule:
+    - cron: '47 14 * * *'  # 23:47 JST
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/keibaai-frozen-market-daily.yml'
+      - 'research/*frozen_market*.py'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check time boundaries, frozen evidence and scoring
+        run: |
+          python -BS production/test_market_shrink_shadow.py
+          python -BS production/test_evaluate_market_shrink_shadow.py
+          python -BS production/test_independent_ticket_review.py
+          python -BS research/test_frozen_market_diagnostic.py
+      - name: Compare archived predictions and verified payouts
+        run: |
+          python -BS research/frozen_market_daily.py "$RUNNER_TEMP/market" "$GITHUB_SHA"
+          git diff --exit-code HEAD
+          cat "$RUNNER_TEMP/market/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen-market-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/market/
+          if-no-files-found: error
+          retention-days: 30
