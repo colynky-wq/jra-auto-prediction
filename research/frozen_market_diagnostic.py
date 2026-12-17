@@ -12,6 +12,33 @@ import evaluate_market_shrink_shadow as review
 from independent_ticket_review import (
     inputs, pool_results, read, require, result_state, stamp, index_unique, load_rows,
 )
+from win_odds_freshness import validate_win_odds_freshness
+
+CHECKPOINT = "2026-12-13"
+
+
+def exclusion_reason(prediction):
+    """Keep the original JRA-only cohort when primary Netkeiba quotes return."""
+    evidence = prediction.get("winOddsFreshness")
+    if evidence is None:
+        return "missingFreshness"
+    require(isinstance(evidence, dict), "invalid freshness evidence")
+    provider = evidence.get("sourceProvider")
+    require(provider in ("netkeiba_api", "jra_official_web"), "unknown odds provider")
+    require(evidence.get("freshnessStatus") == "verified_within_30m"
+            and evidence.get("publicationFreshnessStatus") == "verified_within_30m",
+            "unverified odds freshness")
+    if provider == "netkeiba_api":
+        # The primary feed does not carry the JRA page's race ID or digest.
+        receipt = stamp(evidence["receivedAtJST"])
+        require(receipt <= stamp(prediction["capturedAtJST"]), "odds received after capture")
+        source = {"sourceProvider": provider,
+                  "data": {"official_datetime": evidence["sourceUpdatedAtJST"]}}
+        checked = validate_win_odds_freshness(source, receipt)
+        require(evidence.get("sourceField") == checked["sourceField"], "wrong odds field")
+        validate_win_odds_freshness(source, stamp(prediction["capturedAtJST"]))
+        return "netkeibaOutsideJraCohort"
+    return None  # JRA records must also pass inputs() below.
 
 
 def forecast(shadow):
@@ -76,10 +103,10 @@ def paired(rows):
     return output
 
 
-def follow_up(rows):
+def follow_up(rows, exclusions=None):
     # Fixed calendar boundary, never choose it by scanning the returns.
-    later = [r for r in rows if r["day"] > "2026-12-13"]
-    return dict(afterJST="2026-12-13", races=len(later),
+    later = [r for r in rows if r["day"] > CHECKPOINT]
+    return dict(afterJST=CHECKPOINT, races=len(later), exclusions=dict(exclusions or {}),
                 days=dict(Counter(r["day"] for r in later)),
                 missingPayouts=sum(r["receipt"] is None for r in later),
                 pairedBrier=paired(later) if later else {},
@@ -98,10 +125,14 @@ def evaluate(root, audit):
     now = stamp(audit["generatedAtJST"])
     audited = {(r["raceDate"], r["raceID"]): r for r in audit["races"]}
     excluded = Counter()
+    later_excluded = Counter()
     results, rows = {}, []
     for (day, rid), bundle in sorted(bundles.items()):
-        if not bundle["prediction"].get("winOddsFreshness"):
-            excluded["missingFreshness"] += 1
+        reason = exclusion_reason(bundle["prediction"])
+        if reason:
+            excluded[reason] += 1
+            if day > CHECKPOINT:
+                later_excluded[reason] += 1
             continue
         row = audited[day, rid]
         folder = root / "reports" / day.replace("-", "")
@@ -131,7 +162,8 @@ def evaluate(root, audit):
                 auditIssues=verified["qualityIssueCount"], upstream=verified["counts"],
                 exclusions=dict(excluded), races=len(rows), days=dict(Counter(r["day"] for r in rows)),
                 missingPayouts=sum(r["receipt"] is None for r in rows),
-                followUp=follow_up(rows), pairedBrier=paired(rows),
+                followUp=follow_up(rows, later_excluded),
+                pairedBrier=paired(rows),
                 cohortHash=review.fingerprint([r["fingerprint"] for r in rows]),
                 models={name: summarize(rows, name) for name in review.SERIES} if rows else {})
 
