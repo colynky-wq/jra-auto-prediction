@@ -6,6 +6,8 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean
 
+import frozen_market_research as research
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "production"))
 import evaluate_market_shrink_shadow as review
@@ -14,7 +16,7 @@ from independent_ticket_review import (
 )
 from win_odds_freshness import validate_win_odds_freshness
 
-CHECKPOINT = "2026-12-13"
+CHECKPOINT = research.BASELINE_END.isoformat()
 
 
 def exclusion_reason(prediction):
@@ -155,6 +157,7 @@ def evaluate(root, audit):
                 "audit finish mismatch")
         receipt = pool_results(root, p, source, "win", finish, now)
         rows.append(dict(day=day, models=models, finish=finish, receipt=receipt,
+                         resultDay=stamp(actual["resultUpdatedAtJST"]).date().isoformat(),
                          fingerprint=shadow["recordFingerprint"]))
     require(len(rows) + sum(excluded.values()) == verified["counts"]["pairedAuditedRaces"],
             "coverage mismatch")
@@ -163,6 +166,7 @@ def evaluate(root, audit):
                 exclusions=dict(excluded), races=len(rows), days=dict(Counter(r["day"] for r in rows)),
                 missingPayouts=sum(r["receipt"] is None for r in rows),
                 followUp=follow_up(rows, later_excluded),
+                research=research.analyze(rows, now.date().isoformat(), score),
                 pairedBrier=paired(rows),
                 cohortHash=review.fingerprint([r["fingerprint"] for r in rows]),
                 models={name: summarize(rows, name) for name in review.SERIES} if rows else {})

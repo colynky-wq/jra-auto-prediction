@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from frozen_market_diagnostic import ROOT, evaluate, read
+from frozen_market_research import render
 
 
 def summary(report):
@@ -39,6 +40,8 @@ def summary(report):
             roi = model["roiPct"]
             label = "未精算" if roi is None else f"{roi:.2f}%"
             lines.append(f'|{name}|{scores}|{model["hits"]}|{label}|')
+    if "research" in report:
+        lines.extend(render(report["research"]))
     return "\n".join(lines) + "\n"
 
 

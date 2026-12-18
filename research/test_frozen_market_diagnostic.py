@@ -1,4 +1,5 @@
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -110,6 +111,94 @@ class DiagnosticTests(unittest.TestCase):
         p = dict(raceDate="2026-12-13", startTime="10:00", capturedAtJST="2026-12-13T09:50:00+09:00")
         with self.assertRaises(ValueError):
             study.review.expected_window(p, dict(p, recordedAtJST="2026-12-13T09:52:01+09:00"))
+
+
+class ResearchTests(unittest.TestCase):
+    def setUp(self):
+        self.start = study.research.START
+        self.next_start = self.start + study.research.PERIOD
+
+    def sample(self, start, days, winner=1, count=2):
+        rows = []
+        for offset in range(days):
+            day = (start + timedelta(days=offset)).isoformat()
+            for i in range(count):
+                models = {
+                    "existingAI": (1, {"win": {1: 0.6, 2: 0.4}}),
+                    "marketOnly": (2, {"win": {1: 0.45, 2: 0.55}}),
+                }
+                rows.append(dict(day=day, resultDay=day, fingerprint=f"{day}-{i}",
+                                 models=models, finish=(winner,), receipt=None))
+        return rows
+
+    def analyze(self, rows, as_of):
+        return study.research.analyze(rows, as_of.isoformat(), study.score)
+
+    def test_initial_evidence_change_holds_first_question(self):
+        rows = self.sample(self.start - timedelta(days=12), 5, count=10)
+        report = self.analyze(rows, self.start)
+        self.assertFalse(report["baselineVerified"])
+        self.assertIsNone(report["cycles"][0]["focus"])
+        self.assertIn("保留", "".join(study.research.render(report)))
+
+    def test_validation_cannot_choose_its_own_question(self):
+        prior = self.sample(self.start, 20)
+        unchanged = self.analyze(prior, self.next_start)["cycles"][1]
+        for winner, expected in ((1, "same"), (2, "opposite")):
+            with self.subTest(winner=winner):
+                current = self.sample(self.next_start, 20, winner)
+                report = self.analyze(prior + current, self.next_start + study.research.PERIOD)
+                trial = report["cycles"][1]
+                self.assertEqual(unchanged["focus"], trial["focus"])
+                self.assertEqual(unchanged["questionSourceSha256"], trial["questionSourceSha256"])
+                self.assertEqual(trial["comparison"], expected)
+                self.assertIsNone(trial["groups"]["all"]["roiPct"]["existingAI"])
+                self.assertIsNone(trial["groups"]["all"]["aiRoiWithoutLargestPayoutPct"])
+
+    def test_early_look_and_too_few_days_stay_inconclusive(self):
+        prior = self.sample(self.start, 20)
+        early = prior + self.sample(self.next_start, 20)
+        self.assertEqual(self.analyze(early, self.next_start + timedelta(days=21))
+                         ["cycles"][1]["comparison"], "insufficient")
+        short = prior + self.sample(self.next_start, 19)
+        self.assertEqual(self.analyze(short, self.next_start + study.research.PERIOD)
+                         ["cycles"][1]["comparison"], "insufficient")
+
+    def test_gap_late_result_and_out_of_time_labels(self):
+        rows = self.sample(self.start, 1, count=1)
+        gap = self.sample(self.start - timedelta(days=1), 1, count=1)
+        rows[0]["resultDay"] = self.next_start.isoformat()
+        report = self.analyze(rows + gap, self.next_start)
+        self.assertEqual(report["gapRaces"], 1)
+        self.assertEqual(report["cycles"][0]["lateResultsExcluded"], 1)
+        self.assertTrue(all(c["groups"]["all"]["races"] == 0 for c in report["cycles"]))
+        with self.assertRaises(ValueError):
+            self.analyze(rows, self.start)
+
+    def test_group_membership_uses_only_pre_race_probabilities(self):
+        market = {n: 0.7 / 13 for n in range(1, 14)}
+        market[14] = 0.30
+        models = {"marketOnly": (14, {"win": market}), "existingAI": (14, {})}
+        self.assertEqual(study.research.groups(models), ["all", "large", "clear"])
+
+    def test_one_influential_day_and_single_large_payout(self):
+        rows = self.sample(self.start, 4, count=10)
+        for i, row in enumerate(rows):
+            row["delta"] = 0.1 if i == 0 else -0.001
+            row["receipt"] = {"01": 9000} if i == 0 else {"01": 100}
+        cell = study.research.describe(rows)
+        self.assertIsNone(study.research.question({"small": cell}))
+        self.assertEqual(cell["aiRoiWithoutLargestPayoutPct"], 97.5)
+        self.assertEqual(cell["roiPct"]["marketOnly"], 0)
+
+    def test_ranking_is_independent_of_payouts(self):
+        rows = self.sample(self.start, 20, winner=2)
+        before = self.analyze(rows, self.next_start)["cycles"][1]
+        for row in rows:
+            row["receipt"] = {"02": 7000}
+        after = self.analyze(rows, self.next_start)["cycles"][1]
+        self.assertEqual(before["focus"]["direction"], "higher")
+        self.assertEqual(before["focus"], after["focus"])
 
 
 if __name__ == "__main__":
