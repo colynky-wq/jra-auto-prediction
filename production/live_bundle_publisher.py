@@ -142,6 +142,12 @@ class Outbox:
                     if not isinstance(payload, (dict, list)):
                         raise ValueError('JSON container required')
                 digest = hashlib.sha256(data).hexdigest()
+                # Timed records are immutable. In particular, a changed
+                # workstation file must not replace a previously frozen
+                # unsent claim or receipt (and later garbage-collect it).
+                if (name.startswith(f'reports/{self.date8}/timed_odds_observations_v1/')
+                        and name in observed and observed[name] != digest):
+                    raise ValueError('timed immutable local record changed')
                 if observed.get(name) != digest:
                     frozen[name] = (digest, data)
                     stamps[name] = stamp
@@ -381,6 +387,65 @@ class Outbox:
             return (json.dumps(races, ensure_ascii=False, indent=2)+'\n').encode()
         return data
 
+    def timed_pair_preflight(self, base):
+        """Validate each timed claim/receipt pair as a group before staging.
+
+        A claim-only partial commit is allowed (preserves the stop marker).
+        A receipt never publishes without its exact claim. Any inconsistent
+        group stays pending; unrelated formal files and timed groups proceed.
+        Only immutable outbox bytes and the same pinned remote tree are read.
+        """
+        prefix = f'reports/{self.date8}/timed_odds_observations_v1/'
+        pending = self.state['pending']
+        groups = {}
+        for path in pending:
+            if path.startswith(prefix):
+                groups.setdefault(str(PurePosixPath(path).parent), []).append(path)
+        if not groups:
+            return {}, {}
+        from timed_odds_observation import validate_record
+        blocked, ready = {}, {}
+        for parent, paths in groups.items():
+            try:
+                claim_path, receipt_path = parent+'/claim.json', parent+'/receipt.json'
+                if any(path not in {claim_path, receipt_path} for path in paths):
+                    raise PublishError('invalid timed pair path')
+                local, remote, remote_raw = {}, {}, {}
+                for path in (claim_path, receipt_path):
+                    if path in pending:
+                        digest = pending[path]
+                        if self.state['observed'].get(path) != digest:
+                            raise PublishError('timed observed/pending digest mismatch')
+                        raw = (self.folder/'blobs'/digest).read_bytes()
+                        if hashlib.sha256(raw).hexdigest() != digest:
+                            raise PublishError('timed outbox content hash mismatch')
+                        local[path] = (raw, validate_record(path, raw, self.date8))
+                    old = self.remote_bytes(base, path)
+                    if old is not None:
+                        remote_raw[path] = old
+                        remote[path] = validate_record(path, old, self.date8)
+                    if path in local and path in remote_raw and local[path][0] != remote_raw[path]:
+                        raise PublishError('immutable timed pair conflict')
+                # A remote orphan/mismatch is quarantined, not repaired by
+                # combining an unrelated later artifact with it.
+                if receipt_path in remote and (claim_path not in remote or
+                        remote[receipt_path]['claim'] != remote[claim_path]):
+                    raise PublishError('existing remote timed pair inconsistent')
+                effective = dict(remote)
+                effective.update({path: value[1] for path, value in local.items()})
+                if receipt_path in effective and (claim_path not in effective or
+                        effective[receipt_path]['claim'] != effective[claim_path]):
+                    raise PublishError('timed receipt missing exact claim')
+                # The same checksum-verified in-memory bytes are staged.
+                # Never reread one member after the group has been checked.
+                ready.update({path: value[0] for path, value in local.items()})
+            except (PublishError, OSError, ValueError, KeyError, TypeError,
+                    AttributeError, OverflowError) as exc:
+                reason = str(exc) if isinstance(exc, PublishError) else 'invalid timed pair evidence'
+                for path in paths:
+                    blocked[path] = reason
+        return blocked, ready
+
     def publish(self):
         if not self.state['pending']:
             return True
@@ -396,21 +461,29 @@ class Outbox:
                 self.git.run('read-tree', base, env=env)
                 remaining, issues = {}, []
                 prepared_status = None
+                timed_blocks, timed_ready = self.timed_pair_preflight(base)
                 names = sorted(self.state['pending'], key=lambda name: (name != 'PaceRecordingStatus.json', name))
                 for path in names:
                     digest = self.state['pending'][path]
+                    if path in timed_blocks:
+                        remaining[path] = digest
+                        issues.append(timed_blocks[path])
+                        continue
                     try:
-                        blob = self.folder/'blobs'/digest
-                        data = blob.read_bytes()
-                        if hashlib.sha256(data).hexdigest() != digest:
-                            raise PublishError('outbox content hash mismatch')
+                        if path in timed_ready:
+                            data = timed_ready[path]
+                        else:
+                            blob = self.folder/'blobs'/digest
+                            data = blob.read_bytes()
+                            if hashlib.sha256(data).hexdigest() != digest:
+                                raise PublishError('outbox content hash mismatch')
                         if path == 'reports/PaceRecordingStatus.md':
                             from pace_recording_display import markdown
                             status = prepared_status or self.remote_bytes(base, 'PaceRecordingStatus.json')
                             if status is None:
                                 raise PublishError('recording status unavailable for report')
                             data = markdown(json.loads(status)).encode()
-                        else:
+                        elif path not in timed_ready:
                             data = self.bytes_for_remote(path, data, self.remote_bytes(base, path))
                         if path == 'PaceRecordingStatus.json':
                             prepared_status = data

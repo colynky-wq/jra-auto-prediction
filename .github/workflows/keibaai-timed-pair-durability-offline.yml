@@ -1,0 +1,22 @@
+name: KeibaAI Timed Pair Durability (offline)
+on:
+  push:
+    branches: [research/timed-pair-durability-20261219]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: production:research
+      KEIBAAI_ENABLE_TIMED_RESEARCH_OBSERVATIONS: '0'
+      KEIBAAI_PUBLISH_RACEDATA: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Offline local Git and quality regression
+        run: |
+          python -m unittest -v test_live_bundle_publisher test_timed_odds_observation test_timed_publication_pair test_timed_receipt_audit test_timed_schedule_preflight test_audit_capture_quality test_odds_observation_quality
