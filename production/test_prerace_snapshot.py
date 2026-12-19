@@ -32,7 +32,12 @@ class TestSnapshot(unittest.TestCase):
     def test_missing_post_no_save(self):
         with self.assertRaises(ValueError):self.parse(HTML.replace('発走時刻：9時50分',''))
     def test_duplicate_and_incomplete(self):
-        with self.assertRaises(ValueError):self.parse(entries=ENTRIES.iloc[:1])
+        # The withdrawn row may be omitted from the active model frame, but not
+        # an active row. The declaration retains its number and withdrawal flag.
+        observed=self.parse(entries=ENTRIES.iloc[:1])
+        self.assertEqual(observed['activeEntrantsAtCapture'],1)
+        self.assertTrue(observed['runners'][1]['withdrawn'])
+        with self.assertRaises(ValueError):self.parse(entries=ENTRIES.iloc[1:])
         with self.assertRaises(ValueError):self.parse(HTML.replace('<td>2</td><td>2</td>','<td>2</td><td>1</td>'))
     def test_immutable_and_deduplication(self):
         with tempfile.TemporaryDirectory() as folder:

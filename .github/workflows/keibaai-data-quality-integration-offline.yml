@@ -1,0 +1,40 @@
+name: KeibaAI Data Quality Integration (offline)
+on:
+  push:
+    branches: [research/integrated-data-quality-20261219]
+  pull_request:
+    paths:
+      - 'production/entry_roster_runtime.py'
+      - 'production/timed_odds_observation.py'
+      - '.github/workflows/keibaai-data-quality-integration-offline.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'push' || github.head_ref == 'research/integrated-data-quality-20261219'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: production:research
+      KEIBAAI_ENABLE_TIMED_RESEARCH_OBSERVATIONS: '0'
+      KEIBAAI_PUBLISH_RACEDATA: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: production/requirements.txt
+      - name: Install production dependencies
+        run: |
+          python -m pip install -r production/requirements.txt
+          python -m pip install requests==2.32.5 beautifulsoup4==4.13.4
+      - name: Offline integrity and replay regression only
+        run: |
+          set -euo pipefail
+          for module in test_entry_roster_runtime test_timed_odds_observation test_capture_integrity_runtime test_live_bundle_publisher test_audit_capture_outbox_zip test_live_capture_recovery test_win_odds_freshness test_live_recording_resume test_pace_recording_status test_prerace_snapshot test_all_bet_entry test_live_win_odds_fallback; do
+            python "production/${module}.py"
+          done
+          python production/test_jra_entry_name_handling.py
+          python -m unittest discover -s research -p test_odds_observation_quality.py
+          python -m unittest discover -s research -p test_audit_capture_quality.py

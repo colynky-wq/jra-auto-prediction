@@ -213,6 +213,19 @@ def resilient_main() -> None:
                         record_event(rid, base.TARGET_DATE8, "monitor_retry", exc)
                     except Exception:
                         pass
+        # Research-only pilot, intentionally disabled unless an explicit
+        # deployment opts in. Formal processing always runs first; the
+        # observer protects every formal/recovery window and handoff budget.
+        if os.environ.get("KEIBAAI_ENABLE_TIMED_RESEARCH_OBSERVATIONS") == "1":
+            try:
+                from timed_odds_observation import collect_due, fetch_existing_netkeiba
+                observed = collect_due(base.HERE.parent, base.TARGET_DATE8, flat,
+                    clock=base.now_jst, fetch=fetch_existing_netkeiba, enabled=True,
+                    pools=("win",), worker_deadline=deadline)
+                if observed is not None:
+                    print("TIMED_RESEARCH_OBSERVATION_SAVED", observed, flush=True)
+            except Exception as exc:
+                print("TIMED_RESEARCH_OBSERVATION_HELD", type(exc).__name__, flush=True)
         if base.TARGET_RACE_ID and base.TARGET_RACE_ID in processed | missed:
             break
         if all(r["race_id"] in processed | missed or (r.get("surface") == "障" or "障害" in str(r.get("race_name", ""))) for r in races):

@@ -169,6 +169,19 @@ class Outbox:
         return self.git.run('show', f'{base}:{path}').stdout if exists else None
 
     def bytes_for_remote(self, path, data, remote):
+        timed_prefix = f'reports/{self.date8}/timed_odds_observations_v1/'
+        if path.startswith(timed_prefix):
+            from timed_odds_observation import validate_record
+            try:
+                validate_record(path, data, self.date8)
+                if remote is not None:
+                    validate_record(path, remote, self.date8)
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise PublishError('invalid timed odds observation') from exc
+            if remote is not None and remote != data:
+                raise PublishError('immutable timed odds observation conflict')
+            return data
+
         integrity_prefix = f'reports/{self.date8}/capture_integrity_v1/'
         if path.startswith(integrity_prefix):
             from capture_integrity_runtime import validate_journal_record
