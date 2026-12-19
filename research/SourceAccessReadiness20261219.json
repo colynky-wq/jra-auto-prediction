@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "mode": "read_only_source_readiness",
+  "sourceAuditCommit": "9f0439b90996636065e244ae047447e537383454",
+  "noSourceRequestsMade": true,
+  "productionChanged": false,
+  "formalEligibilityDetermined": false,
+  "liveCollectionAuthorizedByThisAssessment": false,
+  "sourceAccessRestored": false,
+  "declaredPrerequisites": {
+    "authorized_for_intended_use": null,
+    "private_windows_runtime_verified": null,
+    "owner_only_access_verified": null,
+    "retention_deletion_plan_verified": null,
+    "approved_data_location_verified": null,
+    "source_validation_tool_passed": null
+  },
+  "routes": {
+    "jra_official_web": {
+      "state": "hold_refusal_observed",
+      "refusalEvidence": true,
+      "doNotProbeDeniedEndpoint": true
+    },
+    "existing_alternative": {
+      "state": "hold_stale_and_permission_unverified",
+      "historicalStaleRetryLogEvents": 1342,
+      "freshnessThresholdNotRelaxed": true
+    },
+    "data_lab_local": {
+      "state": "runtime_unavailable_or_not_approved",
+      "windowsPCDeclared": false,
+      "unmetPrerequisites": [
+        "authorized_for_intended_use",
+        "private_windows_runtime_verified",
+        "owner_only_access_verified",
+        "retention_deletion_plan_verified",
+        "approved_data_location_verified",
+        "source_validation_tool_passed"
+      ]
+    },
+    "data_lab_private_cloud": {
+      "state": "runtime_unavailable_or_not_approved",
+      "privateDomesticWindowsCloudApproved": false,
+      "ownerOnlyDeclared": null,
+      "providerSupportsCloudRuntime": false,
+      "unmetPrerequisites": [
+        "authorized_for_intended_use",
+        "private_windows_runtime_verified",
+        "owner_only_access_verified",
+        "retention_deletion_plan_verified",
+        "approved_data_location_verified",
+        "source_validation_tool_passed"
+      ]
+    },
+    "other_authorized_feed": {
+      "state": "no_verified_source_documented"
+    }
+  },
+  "limitations": [
+    "operator declarations are not verified provider permissions",
+    "cloud Windows operation is not supported or guaranteed by provider",
+    "do not transfer provider data to GitHub or external AI by this prototype",
+    "source readiness does not demonstrate actual acquisition",
+    "formal protocol and current production unchanged"
+  ],
+  "staleLogSensitivity": {
+    "mode": "offline_log_thinning_sensitivity_only",
+    "originalStaleRetryLogEvents": 1342,
+    "originalByPhase": {
+      "FORMAL": 769,
+      "LATE_RECOVERY": 573
+    },
+    "distinctRaces": 34,
+    "scenarios": [
+      {
+        "illustrativeMinimumSeconds": 30,
+        "selectedHistoricalLogEvents": 461,
+        "omittedHistoricalLogEvents": 881,
+        "selectedByPhase": {
+          "FORMAL": 272,
+          "LATE_RECOVERY": 189
+        },
+        "distinctRacesRetainingAtLeastOneLogEvent": 34
+      },
+      {
+        "illustrativeMinimumSeconds": 60,
+        "selectedHistoricalLogEvents": 238,
+        "omittedHistoricalLogEvents": 1104,
+        "selectedByPhase": {
+          "FORMAL": 136,
+          "LATE_RECOVERY": 102
+        },
+        "distinctRacesRetainingAtLeastOneLogEvent": 34
+      },
+      {
+        "illustrativeMinimumSeconds": 120,
+        "selectedHistoricalLogEvents": 136,
+        "omittedHistoricalLogEvents": 1206,
+        "selectedByPhase": {
+          "FORMAL": 68,
+          "LATE_RECOVERY": 68
+        },
+        "distinctRacesRetainingAtLeastOneLogEvent": 34
+      }
+    ],
+    "actualRequestsMeasured": false,
+    "noProviderApprovedFrequencyClaimed": true,
+    "futureCaptureSuccessEstimated": false
+  }
+}
