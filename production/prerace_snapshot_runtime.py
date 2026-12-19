@@ -77,7 +77,11 @@ def write_once_json(path, payload):
     try:
         with os.fdopen(descriptor,'w',encoding='utf-8') as f:
             json.dump(payload,f,ensure_ascii=False,indent=2,allow_nan=False);f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
         os.link(temporary,path)
+        from capture_integrity_runtime import fsync_directory
+        fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 

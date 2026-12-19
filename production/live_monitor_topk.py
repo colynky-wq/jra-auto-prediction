@@ -31,14 +31,37 @@ _JRA_ODDS_REQUEST_TIMEOUT = 8
 _JRA_FALLBACK_MIN_SLACK_SECONDS = 20
 
 
-def _read_fresh_win_odds(fetch):
+def _read_fresh_win_odds(fetch, *, race=None, provider=None):
     requested = base.now_jst()
-    odds, payload = fetch()
-    received = base.now_jst()
-    evidence = validate_win_odds_freshness(payload, received)
-    if len(odds) < 2:
-        raise WinOddsFetchError("insufficient live win odds")
-    return odds, payload, evidence, requested, received
+    received = None
+    odds = payload = None
+    status = "transport_or_validation_failed"
+    try:
+        odds, payload = fetch()
+        received = base.now_jst()
+        evidence = validate_win_odds_freshness(payload, received)
+        if len(odds) < 2:
+            raise WinOddsFetchError("insufficient live win odds")
+        status = "freshness_verified"
+        return odds, payload, evidence, requested, received
+    except (WinOddsFreshnessError, WinOddsFetchError) as exc:
+        status = str(exc)
+        raise
+    except Exception as exc:
+        status = type(exc).__name__
+        raise
+    finally:
+        if (race is not None and base.MODE == "live"
+                and os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"1", "true"}):
+            try:
+                from capture_integrity_runtime import best_effort, record_source_observation
+                data = payload.get("data") if isinstance(payload, dict) else None
+                source_timestamp = data.get("official_datetime") if isinstance(data, dict) else None
+                best_effort(record_source_observation, HERE.parent, base.TARGET_DATE8, race,
+                            requested, received or base.now_jst(), provider,
+                            source_timestamp, None if odds is None else len(odds), status)
+            except Exception as audit_error:
+                print("CAPTURE_INTEGRITY_OBSERVATION_FAILED", type(audit_error).__name__)
 
 
 def _try_jra_win_odds(race):
@@ -108,9 +131,11 @@ def _try_jra_win_odds(race):
             observation = _read_fresh_win_odds(lambda: fetch_jra_win_odds(
                 rid, date8, session=session, clock=base.now_jst,
                 navigation_cache={key: navigation}, request_timeout=_JRA_ODDS_REQUEST_TIMEOUT,
-            ))
+            ), race=race, provider="jra_official_web")
     except JRAAccessRestricted as exc:
         remember_restriction(exc)
+        # Optional odds endpoint refusal remains scoped to that endpoint.
+        # Its existing circuit breaker prevents another fallback request.
         return None
     except (WinOddsFetchError, WinOddsFreshnessError) as exc:
         print("JRA_WIN_ODDS_FALLBACK_UNAVAILABLE", rid, str(exc))
@@ -125,7 +150,9 @@ def _try_jra_win_odds(race):
 
 def _select_live_win_odds(race):
     try:
-        observation = _read_fresh_win_odds(lambda: base.fetch_win_odds(race["race_id"]))
+        observation = _read_fresh_win_odds(
+            lambda: base.fetch_win_odds(race["race_id"]), race=race,
+            provider=os.environ.get("KEIBAAI_ODDS_SOURCE", "netkeiba_api").strip())
     except (WinOddsFreshnessError, WinOddsFetchError) as exc:
         # Transport/HTTP failures are distinct from stale origin timestamps.
         # Try the independent official source only through the existing

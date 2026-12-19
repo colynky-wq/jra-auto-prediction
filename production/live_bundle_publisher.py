@@ -46,6 +46,8 @@ def atomic(path, data):
             raise
     try:
         temporary.replace(path)
+        from capture_integrity_runtime import fsync_directory
+        fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -167,6 +169,22 @@ class Outbox:
         return self.git.run('show', f'{base}:{path}').stdout if exists else None
 
     def bytes_for_remote(self, path, data, remote):
+        integrity_prefix = f'reports/{self.date8}/capture_integrity_v1/'
+        if path.startswith(integrity_prefix):
+            from capture_integrity_runtime import validate_journal_record
+            parts = PurePosixPath(path).parts
+            if len(parts) != 5:
+                raise PublishError('invalid capture integrity journal path')
+            try:
+                validate_journal_record(data, self.date8, parts[3], parts[4])
+                if remote is not None:
+                    validate_journal_record(remote, self.date8, parts[3], parts[4])
+            except (ValueError, KeyError, TypeError) as exc:
+                raise PublishError('invalid capture integrity journal') from exc
+            if remote is not None and remote != data:
+                raise PublishError('immutable capture integrity journal conflict')
+            return data
+
         wide_match = re.fullmatch(
             rf'reports/{self.date8}/jra_wide_pilot/([0-9]{{12}})/JRAWidePilotCapture.json', path
         )
@@ -423,8 +441,19 @@ class Outbox:
 def run_session(root, outbox, command, poll_seconds=20, builders=BUILDERS, final_attempts=3, retry_pause=2):
     monitor = subprocess.Popen(command, cwd=root)
     interrupted = False
+    finalized = False
+
+    def freeze():
+        # Protect the worker's completed evidence before running optional
+        # builders, which can block, crash or be interrupted.
+        try:
+            outbox.capture()
+        except (PublishError, OSError):
+            outbox.errors = ['capture_failed']
+            print('::warning::公開用の保存を再試行します。監視は継続します。', flush=True)
 
     def capture():
+        freeze()
         for builder in builders:
             try:
                 result = subprocess.run([sys.executable, builder], cwd=root, timeout=90)
@@ -432,11 +461,7 @@ def run_session(root, outbox, command, poll_seconds=20, builders=BUILDERS, final
                     print('::warning::補助表示の更新に失敗しました。監視は継続します。', builder, flush=True)
             except (OSError, subprocess.TimeoutExpired):
                 print('::warning::補助表示の更新を完了できませんでした。', builder, flush=True)
-        try:
-            outbox.capture()
-        except (PublishError, OSError):
-            outbox.errors = ['capture_failed']
-            print('::warning::公開用の保存を再試行します。監視は継続します。', flush=True)
+        freeze()
 
     try:
         while monitor.poll() is None:
@@ -450,6 +475,7 @@ def run_session(root, outbox, command, poll_seconds=20, builders=BUILDERS, final
                 break
             if attempt+1 < final_attempts:
                 time.sleep(retry_pause)
+        finalized = True
         if outbox.state['pending'] or outbox.errors:
             print('::error::公開を完了できませんでした。未送信データを成果物に保持します。', flush=True)
             return monitor_exit or 1
@@ -465,12 +491,14 @@ def run_session(root, outbox, command, poll_seconds=20, builders=BUILDERS, final
             except subprocess.TimeoutExpired:
                 monitor.kill()
                 monitor.wait()
-        if interrupted:
+        if not finalized:
             try:
-                # Freeze already-produced bytes without network access or another forecast.
+                # Freeze bytes even after unexpected exceptions, not only
+                # KeyboardInterrupt. No network access or new prediction.
                 outbox.capture()
             except (PublishError, OSError):
                 print('::warning::停止直前の保存を完了できませんでした。既存の未送信データを保持します。', flush=True)
+        if interrupted:
             print('監視を停止しました。保存済みの未送信データは保持しています。', flush=True)
 
 
