@@ -1,13 +1,13 @@
 # No-current-odds prospective validation (research only)
 
 Status: prospective_descriptive_only
-Source strict audit: 2026-12-19T16:15:57+09:00
+Source strict audit: 2026-12-19T16:20:02+09:00
 First-frozen T-10 shadows: 137
 Independently matched: 133
 Eligible formal captures since 2026-11-23: 137
 Missing candidate shadows: 0
 Capture coverage: 100.0%
-Quality issues in strict audit: 124
+Quality issues in strict audit: 125
 
 | Event | Races | Formal AI Brier | Market T10 Brier | Odds-free Brier | Challenger - formal AI | Paired race bootstrap 95% |
 |---|---:|---:|---:|---:|---:|---|

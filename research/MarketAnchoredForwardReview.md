@@ -1,7 +1,7 @@
 # Market-anchored prospective first-T10 research
 
 Status: prospective_descriptive_only
-Audit: 2026-12-19T16:15:57+09:00
+Audit: 2026-12-19T16:20:02+09:00
 First-frozen market snapshots: 137
 Matched market-calibrated: 133
 Matched history-augmented: 133

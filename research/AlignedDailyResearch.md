@@ -3,10 +3,10 @@
 **Status: BLOCKED — no current H1-H4 research result.**
 The prior verified research report has been superseded, not carried forward as today's result.
 
-Source audit: 2026-12-19T16:15:57+09:00
+Source audit: 2026-12-19T16:20:02+09:00
 Projection: verified; current counts: True
 Block reason: aligned input-quality failures
-Official-quality missing T-10 captures: 115
+Official-quality missing T-10 captures: 116
 Invalid T-10 captures: 0
 Quality issue types: capture_missing_after_window, schedule_integrity, settlement_integrity
 
