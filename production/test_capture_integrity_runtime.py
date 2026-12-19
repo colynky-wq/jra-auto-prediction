@@ -128,6 +128,36 @@ class IntegrityJournalTests(unittest.TestCase):
         resumed = publisher.Outbox(repo, outbox_dir, DATE, today=lambda: "2026-12-19")
         self.assertEqual(resumed.state["pending"][rel], digest)
 
+    def test_integrity_journal_survives_failed_publish_and_remote_restarts(self):
+        from test_live_bundle_publisher import command, ControlledGit
+        repo, remote, outbox_dir = self.root / "repo", self.root / "remote.git", self.root / "outbox"
+        repo.mkdir()
+        command(repo, "init", "-b", "main")
+        command(repo, "config", "user.name", "test")
+        command(repo, "config", "user.email", "test@example.invalid")
+        command(repo, "commit", "--allow-empty", "-m", "fixture")
+        command(repo, "clone", "--bare", str(repo), str(remote))
+        command(repo, "remote", "add", "origin", str(remote))
+        path = integrity.record_jra_refusal(repo, DATE, self.races[0]["race_id"],
+            [r["race_id"] for r in self.races], NOW, "HTTP 403")
+        rel = path.relative_to(repo).as_posix()
+        original = path.read_bytes()
+        box = publisher.Outbox(repo, outbox_dir, DATE, git=ControlledGit(repo, {"push": 1}),
+                               today=lambda: "2026-12-19")
+        box.capture()
+        self.assertFalse(box.publish())
+        self.assertIn(rel, box.state["pending"])
+        # A separate outbox instance reuses the frozen original bytes, not a
+        # new source response or prediction.
+        resumed = publisher.Outbox(repo, outbox_dir, DATE, today=lambda: "2026-12-19")
+        self.assertTrue(resumed.publish())
+        self.assertEqual(command(remote, "show", "main:" + rel), original.decode().strip())
+        fresh_checkout = self.root / "restart"
+        command(self.root, "clone", str(remote), str(fresh_checkout))
+        self.assertTrue(integrity.jra_refusal_recorded(fresh_checkout, DATE))
+        self.assertEqual((fresh_checkout / rel).read_bytes(), original)
+
+
 
 class FreezeOrderTests(unittest.TestCase):
     class FakeMonitor:
