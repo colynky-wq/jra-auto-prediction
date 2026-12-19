@@ -14,6 +14,11 @@ import live_monitor_topk_publish as publish
 from jra_win_odds_source import JRAAccessRestricted
 from jra_entry_source import JRAEntryAccessRestricted
 from official_capture_clock import OfficialPostChanged
+from capture_integrity_runtime import (
+    best_effort as integrity_best_effort,
+    jra_refusal_recorded, record_blocked_session, record_jra_refusal,
+    record_schedule as record_integrity_schedule,
+)
 from live_capture_policy import (
     FORMAL_TIMING_MARKER,
     RECOVERY_TIMING_MARKER,
@@ -63,6 +68,12 @@ def resilient_main() -> None:
         base.fail("live mode target date must equal the current JST date")
 
     races = base.fetch_schedule(base.TARGET_DATE8)
+    capture_integrity_enabled = os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}
+    if capture_integrity_enabled:
+        # Observe the full roster before excluding obstacles or selecting a
+        # single race. A later session cannot overwrite the first observation.
+        integrity_best_effort(record_integrity_schedule, base.HERE.parent,
+                              base.TARGET_DATE8, races, base.now_jst())
     if base.TARGET_RACE_ID:
         races = [r for r in races if r["race_id"] == base.TARGET_RACE_ID]
     flat = [r for r in races if not (r.get("surface") == "障" or "障害" in str(r.get("race_name", "")))]
@@ -81,6 +92,15 @@ def resilient_main() -> None:
             save_schedule(base.TARGET_DATE8, flat)
         except Exception as exc:
             print("RECORDING_SCHEDULE_SKIPPED", repr(exc))
+
+    # The official entry is mandatory, so a recorded hard refusal means
+    # formal capture is unavailable, not eligible for stale-data backfill.
+    # Keep roster diagnostics but never probe the denied provider again that day.
+    if jra_refusal_recorded(base.HERE.parent, base.TARGET_DATE8):
+        if capture_integrity_enabled:
+            integrity_best_effort(record_blocked_session, base.HERE.parent,
+                                  base.TARGET_DATE8, [r["race_id"] for r in flat], base.now_jst())
+        raise SystemExit("JRA_ACCESS_RESTRICTED_PRIOR_SAME_DAY; formal capture blocked")
 
     target_date = pd.Timestamp(datetime.strptime(base.TARGET_DATE8, "%Y%m%d").date())
     hist = base.load_history(target_date)
@@ -165,9 +185,22 @@ def resilient_main() -> None:
                 # An explicit denial is not a transient per-race error.
                 # Stop this worker rather than retry or move to another race.
                 print("JRA_ACCESS_RESTRICTED_STOP", rid, type(exc).__name__, str(exc))
-                if os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}:
-                    from pace_recording_events import record_event
-                    record_event(rid, base.TARGET_DATE8, "monitor_failed", exc)
+                # The marker is durable and shared by re-started workers.
+                # Record affected candidates separately from actual misses.
+                # No additional network request to the denied provider.
+                if (capture_integrity_enabled
+                        or os.environ.get("KEIBAAI_PUBLISH_RACEDATA", "").lower() in {"true", "1"}):
+                    integrity_best_effort(record_jra_refusal, base.HERE.parent,
+                                          base.TARGET_DATE8, rid,
+                                          [r["race_id"] for r in flat
+                                           if r["race_id"] not in processed | missed],
+                                          base.now_jst(), type(exc).__name__ + ": " + str(exc))
+                if capture_integrity_enabled:
+                    try:
+                        from pace_recording_events import record_event
+                        record_event(rid, base.TARGET_DATE8, "monitor_failed", exc)
+                    except Exception as audit_error:
+                        print("RECORDING_DIAGNOSTIC_UNAVAILABLE", type(audit_error).__name__)
                 raise
             except Exception as exc:
                 last_error[rid] = f"{type(exc).__name__}: {exc}"

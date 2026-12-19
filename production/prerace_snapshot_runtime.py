@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, unquote, urlparse
-from bs4 import BeautifulSoup
 from horse_profile_runtime import JRA_VENUE_MAP
 from horse_identity_runtime import resolve_horse_key
 
@@ -24,6 +23,9 @@ def parse_snapshot(text,rid,date8,url,captured_at,entries):
     if not re.fullmatch(r'\d{12}',rid) or rid[4:6] not in JRA_VENUE_MAP:raise ValueError('invalid race identity')
     if captured_at.tzinfo is None:raise ValueError('capture time must be timezone aware')
     captured_at=captured_at.astimezone(JST)
+    # Keep storage and retrospective status inspection usable without the
+    # live HTML parser; only an actual entry parse requires this dependency.
+    from bs4 import BeautifulSoup
     soup=BeautifulSoup(text,'html.parser')
     heading=next((h.get_text(' ',strip=True) for h in soup.find_all('h1') if '出馬表' in h.get_text()),'')
     d=re.search(r'(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日',heading)
@@ -77,7 +79,11 @@ def write_once_json(path, payload):
     try:
         with os.fdopen(descriptor,'w',encoding='utf-8') as f:
             json.dump(payload,f,ensure_ascii=False,indent=2,allow_nan=False);f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
         os.link(temporary,path)
+        from capture_integrity_runtime import fsync_directory
+        fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
