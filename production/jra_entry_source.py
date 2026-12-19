@@ -9,15 +9,17 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+from pathlib import Path
+from entry_roster_runtime import EntryRosterError, build_active_frame
+
 import html as html_lib
 import os
 import re
-import unicodedata
 from datetime import datetime
 from time import monotonic
 from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 
-import numpy as np
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
@@ -369,143 +371,7 @@ def _parse_entry_table(
     if table is None:
         raise RuntimeError("tableなし")
 
-    rows = []
-
-    for tr in table.find_all("tr"):
-        tds = tr.find_all("td")
-        if len(tds) < 4:
-            continue
-
-        uma_raw = tds[1].get_text(" ", strip=True)
-        um = re.search(r"\d+", uma_raw)
-        if not um:
-            continue
-
-        uma = int(um.group())
-        if uma < 1 or uma > 18:
-            continue
-
-        info_td = tds[2]
-        info_text = re.sub(
-            r"\s+",
-            " ",
-            info_td.get_text(" ", strip=True),
-        )
-
-        links = [
-            a.get_text(" ", strip=True)
-            for a in info_td.find_all("a")
-            if a.get_text(" ", strip=True)
-        ]
-
-        horse_name = links[0] if links else ""
-
-        if not horse_name:
-            m_name = re.match(
-                r"^(.*?)\s*\d+(?:\.\d+)?\s*\(\s*\d+番人気",
-                info_text,
-            )
-            if m_name:
-                horse_name = m_name.group(1).strip()
-
-        if not horse_name:
-            continue
-
-        # Debutants have a published weight with no previous-race difference.
-        weight_text = unicodedata.normalize("NFKC", info_text).replace("−", "-")
-        m_weight = re.search(
-            r"(?<![\d.])(\d{3})\s*kg\s*\(\s*([+-]?\d+|初出走)\s*\)",
-            weight_text,
-        )
-        body_weight = int(m_weight.group(1)) if m_weight else np.nan
-        diff = int(m_weight.group(2)) if m_weight and m_weight.group(2) != "初出走" else np.nan
-
-        trainer_full = None
-
-        # Current JRA pages expose trainers in p.trainer. Local/NAR trainers
-        # are labelled 本会外 and are not links, so previous-anchor lookup
-        # can accidentally return the horse-name link.
-        trainer_node = info_td.select_one("p.trainer")
-        if trainer_node is not None:
-            division_node = trainer_node.select_one(".division")
-            if division_node is not None:
-                division_node.extract()
-            trainer_full = trainer_node.get_text(" ", strip=True) or None
-        else:
-            # Historical-layout fallback kept for replay pages.
-            affiliation_node = info_td.find(
-                string=re.compile(r"\(\s*(美浦|栗東|本会外)\s*\)")
-            )
-            if affiliation_node is not None:
-                trainer_a = affiliation_node.find_previous("a")
-                if trainer_a is not None and info_td in trainer_a.parents:
-                    trainer_full = trainer_a.get_text(" ", strip=True)
-
-        sex_td = tds[3]
-        sex_text = re.sub(
-            r"\s+",
-            " ",
-            sex_td.get_text(" ", strip=True),
-        )
-
-        m_age = re.search(
-            r"(牡|牝|せん|セン|セ)\s*(\d+)",
-            sex_text,
-        )
-        if not m_age:
-            raise RuntimeError(
-                f"性齢解析失敗 馬番{uma}: {sex_text}"
-            )
-        age = int(m_age.group(2))
-
-        m_kg = re.search(
-            r"(\d+(?:\.\d+)?)\s*kg",
-            sex_text,
-        )
-        if not m_kg:
-            raise RuntimeError(
-                f"斤量解析失敗 馬番{uma}: {sex_text}"
-            )
-        carried_weight = float(m_kg.group(1))
-
-        jockey_links = [
-            a.get_text(" ", strip=True)
-            for a in sex_td.find_all("a")
-            if a.get_text(" ", strip=True)
-        ]
-
-        if jockey_links:
-            jockey_full = jockey_links[-1]
-        else:
-            jockey_full = re.sub(
-                r"^.*?\d+(?:\.\d+)?\s*kg",
-                "",
-                sex_text,
-            ).strip()
-
-        rows.append(
-            {
-                "レースID": str(race_id).zfill(12),
-                "馬番": uma,
-                "馬名": horse_name,
-                "年齢": age,
-                "斤量": carried_weight,
-                "騎手_JRA": jockey_full,
-                "調教師_JRA": trainer_full,
-                "馬体重": body_weight,
-                "増減": diff,
-            }
-        )
-
-    d = pd.DataFrame(rows)
-    if d.empty:
-        raise RuntimeError("出走馬解析0頭")
-
-    return (
-        d.sort_values("馬番")
-        .drop_duplicates("馬番", keep="last")
-        .reset_index(drop=True)
-    )
+    return build_active_frame(table, race_id)
 
 
 def fetch_entry_table(
@@ -574,7 +440,28 @@ def fetch_entry_table(
             except Exception as exc:
                 print('ALL_BET_ENTRY_METADATA_UNAVAILABLE', type(exc).__name__)
 
-            print("JRA official entry parsed:", len(d))
+            roster = d.attrs["jraEntryRoster"]
+            identity_confirmed = "allBetEntryEvidence" in d.attrs
+            if roster["withdrawn"] and not identity_confirmed:
+                # Optional frame metadata may fail even when the exact
+                # source identity is sound. Verify the existing response
+                # independently; do not issue another request here.
+                try:
+                    from prerace_snapshot_runtime import parse_snapshot
+                    parse_snapshot(text, race_id, date8, url, fetch_time.to_pydatetime(), d)
+                    identity_confirmed = True
+                except Exception as exc:
+                    print("WITHDRAWAL_SOURCE_UNVERIFIED", race_id, type(exc).__name__)
+            if os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}:
+                from capture_integrity_runtime import best_effort, record_entry_roster
+                best_effort(record_entry_roster, Path(__file__).resolve().parent.parent,
+                            date8, race_id, fetch_time.to_pydatetime(), roster,
+                            sha256(text.encode("utf-8")).hexdigest(), identity_confirmed)
+            if roster["withdrawn"] and not identity_confirmed:
+                raise EntryRosterError("withdrawal source identity unconfirmed")
+            if len(d) < 2:
+                raise EntryRosterError("insufficient active entrants in official roster")
+            print("JRA official entry parsed:", len(d), "withdrawn:", len(roster["withdrawn"]))
             if os.environ.get("KEIBAAI_CAPTURE_PRERACE", "").lower() in {"true", "1"}:
                 try:
                     from prerace_snapshot_runtime import persist_snapshot

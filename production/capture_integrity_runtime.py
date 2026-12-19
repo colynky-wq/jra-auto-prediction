@@ -16,7 +16,8 @@ import tempfile
 
 JST = timezone(timedelta(hours=9))
 VERSION = "capture-integrity-v1"
-KINDS = {"schedule", "source_observation", "jra_access_refused", "provider_blocked_session"}
+KINDS = {"schedule", "source_observation", "jra_access_refused", "provider_blocked_session",
+         "entry_roster", "entry_odds_reconciliation"}
 
 
 def _day(date8):
@@ -106,7 +107,41 @@ def validate_journal_record(raw, date8, kind, filename):
         raise ValueError("integrity journal identity/digest mismatch")
     if _stamp(datetime.fromisoformat(item["observedAtJST"])).date() != _day(date8):
         raise ValueError("integrity journal timestamp mismatch")
+    if kind in {"entry_roster", "entry_odds_reconciliation"}:
+        from entry_roster_runtime import validate_roster, compare_odds
+        _rid(item["raceID"])
+        validate_roster(item["roster"])
+        if kind == "entry_roster":
+            if (not re.fullmatch(r"[0-9a-f]{64}", item["sourceSHA256"])
+                    or type(item["identityConfirmed"]) is not bool):
+                raise ValueError("invalid roster source evidence")
+        else:
+            report = item["reconciliation"]
+            if report != compare_odds(item["roster"], report["parsedActiveNumbers"], report["oddsNumbers"]):
+                raise ValueError("entry/odds reconciliation evidence mismatch")
     return item
+
+
+def record_entry_roster(root, date8, rid, observed_at, roster, source_sha256, identity_confirmed):
+    """Record actual declared/active/withdrawn partition from the same response."""
+    from entry_roster_runtime import validate_roster
+    validate_roster(roster)
+    if not re.fullmatch(r"[0-9a-f]{64}", source_sha256) or type(identity_confirmed) is not bool:
+        raise ValueError("invalid roster source evidence")
+    item = _base(date8, "entry_roster", observed_at)
+    item.update(raceID=_rid(rid), roster=roster, sourceSHA256=source_sha256,
+                identityConfirmed=identity_confirmed)
+    return _journal(root, date8, item)
+
+
+def record_entry_odds_reconciliation(root, date8, rid, observed_at, roster, report):
+    """Classify explicit withdrawals separately from missing/unknown odds."""
+    from entry_roster_runtime import compare_odds
+    if report != compare_odds(roster, report["parsedActiveNumbers"], report["oddsNumbers"]):
+        raise ValueError("entry/odds reconciliation evidence mismatch")
+    item = _base(date8, "entry_odds_reconciliation", observed_at)
+    item.update(raceID=_rid(rid), roster=roster, reconciliation=report)
+    return _journal(root, date8, item)
 
 
 def record_schedule(root, date8, races, observed_at):

@@ -10,6 +10,7 @@ import re
 from urllib.parse import parse_qs, unquote, urlparse
 from horse_profile_runtime import JRA_VENUE_MAP
 from horse_identity_runtime import resolve_horse_key
+from entry_roster_runtime import snapshot_runners
 
 JST=timezone(timedelta(hours=9))
 ROOT=Path(__file__).resolve().parent.parent
@@ -46,29 +47,7 @@ def parse_snapshot(text,rid,date8,url,captured_at,entries):
     race_class=next((value for pattern,value in [('新馬|メイクデビュー','新馬'),('未勝利','未勝利'),('1勝','1勝'),('2勝','2勝'),('3勝','3勝'),('オープン|G[IⅠ]|G[1-3]|リステッド','OP')] if re.search(pattern,headertext)),None)
     # Restrict going to current header. Past-race table conditions are NOT current going.
     going=re.search(r'(?:芝|ダート)\s*[:：]?\s*(稍重|不良|良|重)',headertext)
-    source_rows={}
-    table=soup.find('table')
-    if table is None:raise ValueError('entry table missing')
-    for tr in table.find_all('tr'):
-        tds=tr.find_all('td',recursive=False)
-        if len(tds)<4:continue
-        number=re.search(r'\d+',tds[1].get_text(' ',strip=True))
-        if not number:continue
-        n=int(number[0])
-        if n in source_rows:raise ValueError('duplicate entrant number')
-        current=' '.join(td.get_text(' ',strip=True) for td in tds[:4])
-        age=re.search(r'(?:牡|牝|せん|セン|セ)\s*(\d+)',tds[3].get_text(' ',strip=True))
-        if not age:raise ValueError('entrant age missing in official source')
-        source_rows[n]={'withdrawn':bool(re.search(r'出走取消|競走除外|取消|除外',current)),'age':int(age[1])}
-    runners=[]
-    for n,name in entries[['馬番','馬名']].itertuples(index=False,name=None):
-        n=int(n)
-        if n not in source_rows:raise ValueError('parsed entrant not found in source')
-        age=source_rows[n]['age']
-        if '年齢' in entries and entries.loc[entries['馬番'].astype(int)==n,'年齢'].iloc[0]!=age:
-            raise ValueError('parsed entrant age differs from source')
-        runners.append({'number':n,'name':str(name),'age':age,'horseKey':resolve_horse_key(name,age,date8),'withdrawn':source_rows[n]['withdrawn']})
-    if len({r['number'] for r in runners})!=len(runners) or set(source_rows)!={r['number'] for r in runners}:raise ValueError('entrant set incomplete')
+    runners=snapshot_runners(soup.find('table'),entries,date8,resolve_horse_key)
     return {'schemaVersion':1,'methodVersion':VERSION,'raceID':rid,'raceDate':post.date().isoformat(),'capturedAtJST':captured_at.isoformat(timespec='microseconds'),'scheduledPostJST':post.isoformat(),'sourceURL':url,'sourceSHA256':hashlib.sha256(text.encode()).hexdigest(),'sourceHashEncoding':'decoded UTF-8 response text','prePostConfirmed':True,'surface':surface,'distanceM':int(course[1].replace(',','')),'courseDetail':detail,'raceClass':race_class,'going':going[1] if going else None,'goingObservedInCurrentHeader':bool(going),'activeEntrantsAtCapture':sum(not r['withdrawn'] for r in runners),'runners':sorted(runners,key=lambda r:r['number']),'paceForecastEnabled':False,'formalSignalsChanged':False,'stakeSizingEnabled':False}
 
 def write_once_json(path, payload):
