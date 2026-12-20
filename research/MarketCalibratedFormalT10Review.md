@@ -1,15 +1,15 @@
 # Frozen T10 retrospective benchmark: historical 2024 market calibration
 
 Status: retrospective_same_timestamp_not_prospective_promotion
-Source aligned audit: 2026-12-20T16:19:26+09:00
+Source aligned audit: 2026-12-20T16:43:09+09:00
 2024-selected market power: 1.05
-Matched formal win races: 288
+Matched formal win races: 289
 
 | Event | Races | Existing formal AI | Original T10 market | Calibrated T10 market | Candidate - existing AI | Whole-race CI 95% |
 |---|---:|---:|---:|---:|---:|---|
-| win | 288 | 0.05989839493503905 | 0.059983611158359124 | 0.05997712275008168 | 7.873e-05 | [-0.0001307, 0.00030696] |
-| top2 | 288 | 0.1016224164305007 | 0.10144470646557635 | 0.10148789402792763 | -0.00013452 | [-0.00078703, 0.00052599] |
-| top3 | 288 | 0.13497653570996165 | 0.13513914952265277 | 0.1354433463765008 | 0.00046681 | [-0.00078548, 0.0017266] |
+| win | 289 | 0.059898053269154636 | 0.05998286907284386 | 0.059977917258980336 | 7.986e-05 | [-0.0001234, 0.00030627] |
+| top2 | 289 | 0.1016981394137285 | 0.10153146220879428 | 0.10158012005443358 | -0.00011802 | [-0.00078055, 0.00056509] |
+| top3 | 289 | 0.13507895414537507 | 0.1352814169629627 | 0.13559436581392603 | 0.00051541 | [-0.00074312, 0.00174494] |
 
 Lower is better. A negative candidate-minus-formal-AI delta favors calibration.
 This is a retrospective comparison on originally frozen T10 inputs.
