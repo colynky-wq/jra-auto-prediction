@@ -1,16 +1,16 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-19T16:20:02+09:00
+Source strict audit: 2026-12-20T16:15:05+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification
-- Verified aligned races: 265
-- Independently matched races: 257
-- Remaining matched races for the 300-R research gate: 43
-- Formal capture misses: 116
-- Outstanding quality issues: 125
-- Pending selected settlements: 4
+- Verified aligned races: 298
+- Independently matched races: 287
+- Remaining matched races for the 300-R research gate: 13
+- Formal capture misses: 118
+- Outstanding quality issues: 127
+- Pending selected settlements: 12
 
 ## Track 2: Fixed historical probability diagnostics
 Scored races (within registered first 200 only): 195
@@ -27,15 +27,15 @@ Lower Brier is better. A negative AI-minus-market delta favors AI.
 These historical scores are not evidence that any new model improves future bets.
 
 ## Track 3: Prospectively frozen candidate validation
-- Immutable T-10 shadow records: 161
-- Independently result-matched shadows: 154
+- Immutable T-10 shadow records: 194
+- Independently result-matched shadows: 184
 - Current evidence status: prospective_descriptive_only
 - 100 prospective matched races is only a descriptive review milestone.
 | Event | Paired races | Market Brier | 25%-AI Brier | 50%-AI Brier | Existing AI Brier |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| win | 154 | 0.06247434 | 0.0624291 | 0.06238952 | 0.06232731 |
-| top2 | 154 | 0.10306867 | 0.10301689 | 0.10300117 | 0.10307791 |
-| top3 | 154 | 0.13645678 | 0.13608321 | 0.13588146 | 0.13599339 |
+| win | 184 | 0.06079043 | 0.06073921 | 0.06069366 | 0.06061956 |
+| top2 | 184 | 0.10158654 | 0.10151509 | 0.10147987 | 0.10151815 |
+| top3 | 184 | 0.13529056 | 0.13482182 | 0.13452423 | 0.13444257 |
 
 Do not infer profitability or promote a model from these descriptive comparisons.
 Audit quality issues remain visible; the 300-R beta gate is separate.
