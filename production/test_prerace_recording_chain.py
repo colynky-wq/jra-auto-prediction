@@ -58,7 +58,7 @@ class Session:
         self.headers = {}
         self.html = entry_html()
 
-    def get(self, url, timeout):
+    def get(self, url, timeout, allow_redirects=False):
         if url != URL:
             raise AssertionError("unexpected external request in isolated test")
         return Response(self.html)
@@ -110,6 +110,15 @@ class RecordingChainTests(unittest.TestCase):
         if final is None:
             final = pd.DataFrame(columns=["レースID", "日付", "馬番", "障害"])
         return build(self.root / "reports", self.root / "research/laps", final, self.models, Clock.current)
+
+    def test_early_snapshot_does_not_claim_formal_record(self):
+        frame, _, _ = source.fetch_entry_table(RID, DAY, JST, read_only_snapshot=True,
+                                                observe_win_odds_navigation=True)
+        self.assertEqual(frame.attrs["entryHTML"], self.session.html)
+        self.track.assert_not_called()
+        self.assertFalse((self.folder / "PacePrediction.json").exists())
+        self.fetch()
+        self.assertEqual(self.prediction()["status"], "research_forecast")
 
     def test_real_entry_parser_to_first_prediction_to_result_match(self):
         entries, fetched_at, url = self.fetch()

@@ -202,6 +202,16 @@ def main() -> None:
     print("evaluated pairs:", payload["evaluatedPairs"])
     print("evidence:", payload["evidenceStatus"])
     print("output:", OUT_PATH)
+    # A missing review must never prevent the existing results from publishing.
+    import os
+    day = os.getenv("KEIBAAI_RESULT_DATE") or datetime.now(JST).strftime("%Y%m%d")
+    if (len(day) == 8 and day.isdigit() and (REPORTS_DIR / day / "PaceRecordingSchedule.json").exists()
+            and ("20261226" <= day <= "20270430" or (REPORTS_DIR / day / "decision_v2").is_dir())):
+        try:
+            from decision_review_v2 import publish
+            publish(REPORTS_DIR / day)
+        except Exception as exc:
+            print("::warning::DECISION_V2_REVIEW_FAILED", repr(exc))
 
 
 if __name__ == "__main__":

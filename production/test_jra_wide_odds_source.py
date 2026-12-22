@@ -136,6 +136,10 @@ class WideSourceTests(unittest.TestCase):
         self.assertEqual(out["pairCount"], 3)
         self.assertEqual(session.calls, [(URL, None, False), (ACCESS_O, "race-token/11", False),
                                          (ACCESS_O, "wide-token/21", False)])
+        reused = Session()
+        fetch_jra_wide_odds(RACE, DATE, entry_url=URL, entry_html=entry,
+                            session=reused, clock=lambda: RECEIPT)
+        self.assertEqual(reused.calls, session.calls[1:])
         denied = Session(429)
         with self.assertRaises(JRAAccessRestricted):
             fetch_jra_wide_odds(RACE, DATE, entry_url=URL, session=denied)

@@ -2873,6 +2873,144 @@ private struct KeibaAIPill: View {
     }
 }
 
+private struct VirtualWideReview: View {
+    struct Review: Decodable {
+        struct Row: Decodable {
+            let status: String
+            let winningWide: [String: Int]?
+        }
+        let day: String
+        let researchOnly: Bool
+        let races: [String: Row]
+    }
+
+    let s: EarlyForecastCard.Snapshot
+    @State private var result: Review.Row?
+    @State private var chosen: [Int] = []
+    @State private var saved: String?
+    @State private var loading = false
+    private var storageKey: String { "KeibaAI.v2.wide.\(s.day).\(s.raceID)" }
+    private var deadline: Date {
+        ISO8601DateFormatter().date(from: s.scheduledPost) ?? .distantPast
+    }
+    private var winners: [String: Int]? {
+        guard result?.status == "settled", let w = result?.winningWide, w.count == 3 else { return nil }
+        return w
+    }
+
+    var body: some View {
+        DisclosureGroup("仮想ワイドと結果の振り返り") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("1点100円で比較します。実際の購入はできません。")
+                    .foregroundStyle(.secondary)
+                if let saved {
+                    line("自分", [saved])
+                } else if Date() < deadline && winners == nil {
+                    selector
+                } else {
+                    Text("自分の予想は未登録です")
+                }
+                if let ai = s.ai {
+                    line("AI", ai.virtualWide)
+                    if let risk = ai.quotedRisk {
+                        riskView(risk)
+                    }
+                }
+                if let market = s.market {
+                    line("市場基準", market.virtualWide)
+                }
+                if let winners {
+                    Text("確定払戻（100円あたり）").bold()
+                    ForEach(winners.keys.sorted(), id: \.self) { t in
+                        Text("\(pair(t))　\(winners[t] ?? 0)円")
+                    }
+                } else {
+                    Text(result?.status == "unresolved" ? "出走馬や払戻の確認が必要なため集計保留" : "結果の照合待ち")
+                    Button("結果を再確認") { Task { await refresh() } }.disabled(loading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .font(.caption)
+            .task(id: storageKey) {
+                saved = UserDefaults.standard.string(forKey: storageKey)
+                if Date() >= deadline { await refresh() }
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private var selector: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("自分の予想を2頭選択 ・ 発走予定時刻までに1回保存")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 46))]) {
+                ForEach((s.horses ?? []).map(\.number).sorted(), id: \.self) { n in
+                    Button {
+                        if chosen.contains(n) { chosen.removeAll { $0 == n } }
+                        else if chosen.count < 2 { chosen.append(n) }
+                    } label: {
+                        Text("\(n)").frame(minWidth: 34, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(chosen.contains(n) ? Color.blue : Color.gray)
+                    .accessibilityLabel("\(n)番" + (chosen.contains(n) ? " 選択中" : ""))
+                }
+            }
+            Button("この端末に仮想予想を保存") {
+                guard Date() < deadline, winners == nil, chosen.count == 2 else { return }
+                if UserDefaults.standard.string(forKey: storageKey) == nil {
+                    let ticket = chosen.sorted().map { String(format: "%02d", $0) }.joined()
+                    UserDefaults.standard.set(ticket, forKey: storageKey)
+                }
+                saved = UserDefaults.standard.string(forKey: storageKey)
+            }
+            .disabled(chosen.count != 2 || Date() >= deadline)
+        }
+    }
+
+    private func pair(_ t: String) -> String { "\(t.prefix(2))－\(t.suffix(2))" }
+
+    private func line(_ label: String, _ tickets: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).bold()
+            if tickets.isEmpty {
+                Text("見送り")
+            } else {
+                Text(tickets.map { pair($0) }.joined(separator: "、"))
+                let cost = tickets.count * 100
+                if let winners {
+                    let paid = tickets.reduce(0) { $0 + (winners[$1] ?? 0) }
+                    Text("仮想 \(cost)円 ・ 払戻 \(paid)円 ・ 収支 \(paid - cost)円")
+                } else {
+                    Text("仮想 \(cost)円")
+                }
+            }
+        }
+    }
+
+    private func riskView(_ risk: [String: Double]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("AIの仮想収支分布（記録時の下限オッズを仮定）")
+            Text(String(format: "黒字 %.1f%%　元返し %.1f%%", 100*(risk["profit"] ?? 0), 100*(risk["even"] ?? 0)))
+            Text(String(format: "トリガミ %.1f%%　全外れ %.1f%%", 100*(risk["torigami"] ?? 0), 100*(risk["miss"] ?? 0)))
+            Text("締切までに価格が変動し、この下限を割る場合があります。")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @MainActor private func refresh() async {
+        guard !loading, let url = URL(string: "https://raw.githubusercontent.com/colynky-wq/jra-auto-prediction/main/reports/\(s.day)/DecisionReviewV2.json") else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let (data, _) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+            let report = try JSONDecoder().decode(Review.self, from: data)
+            guard report.day == s.day, report.researchOnly, !Task.isCancelled else { return }
+            result = report.races[s.raceID]
+        } catch { return }
+    }
+}
+
 private struct EarlyForecastCard: View {
     struct Snapshot: Decodable {
         struct Runner: Decodable {
@@ -2882,8 +3020,10 @@ private struct EarlyForecastCard: View {
         struct Model: Decodable {
             let top: [String: [Double]]
             let favoriteOutAndTop3: [String: Double]
+            let virtualWide: [String]
+            let quotedRisk: [String: Double]?
         }
-        let raceID, day, status, action, recordedAt: String
+        let raceID, day, status, action, recordedAt, scheduledPost: String
         let researchOnly: Bool
         let horses: [Runner]?
         let axis, hole, favorite: Int?
@@ -2913,6 +3053,7 @@ private struct EarlyForecastCard: View {
                     } else {
                         Text("穴候補なし")
                     }
+                    VirtualWideReview(s: s).id(s.day + s.raceID)
                     Text("軸は3着内率が最高の馬。穴は6番人気以下で、市場推定を最も上回る馬。収益性は検証中です。")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {

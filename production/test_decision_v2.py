@@ -60,15 +60,18 @@ class TestDecision(TestCase):
 
     def test_capture(self):
         with TemporaryDirectory() as root:
+            frame = pd.DataFrame({"馬番":range(1,8)})
+            frame.attrs["entryHTML"] = "entry"
             base = SimpleNamespace(TARGET_DATE8="20261220", HERE=Path(root)/"production",
                                    race_post_datetime=lambda d,t: self.post if t=="10:25" else self.now,
                                    JST=self.now.tzinfo, now_jst=lambda: self.now,
-                                   fetch_jra_entry_table=lambda *a, **kw: ({"馬番":range(1,8)}, None, "url"))
+                                   fetch_jra_entry_table=lambda *a, **kw: (frame, None, "url"))
             race = dict(race_id="202606050602", surface="芝", distance=1600, start_time="10:25")
             deadline = self.post
             self.assertEqual(due(base, [race], set(), deadline), race)
             self.assertIsNone(due(base, [race, dict(race,start_time="10:00")], set(), deadline))
             def fetch(*args, **kw):
+                self.assertEqual(kw["entry_html"], "entry")
                 kw["win_observer"]("html", self.now)
                 return self.wide
             output = pd.DataFrame([{"馬番":i,"馬名":str(i),"単勝オッズ":i+1,"AI勝率(%)":100/(i+1)}
@@ -84,3 +87,49 @@ class TestDecision(TestCase):
             self.assertEqual(r["action"], "hold")
             self.assertEqual(r["status"], "verified")
             self.assertEqual(len(r["ai"]["wide"]), 21)
+
+    def test_review(self):
+        from decision_review_v2 import review, key
+        from decision_v2 import challenger
+        schedule = dict(raceID=self.wide["raceID"], raceDate="2026-12-20",
+                        scheduledPostJST=self.post.isoformat())
+        record = dict(day="20261220",raceID=schedule["raceID"],scheduledPost=self.post.isoformat(),
+                      recordedAt=self.now.isoformat(),version=2,researchOnly=True,action="hold",
+                      status="verified",horses=self.horses,officialWide=self.wide,win=self.win,
+                      **forecast(self.horses,self.pairs))
+        record["half"] = challenger(record["ai"],self.pairs)
+        record = json.loads(json.dumps(record))
+        self.assertAlmostEqual(sum(record["half"]["wide"].values()), 3)
+        finish = dict(schedule,horses=[dict(number=n,finishPosition=n) for n in range(1,8)])
+        wide = dict(schedule,pairs=[dict(number1=a,number2=b,hit=True,payoutPer100Yen=200)
+                                    for a,b in combinations(range(1,4),2)])
+        self.assertEqual(review(schedule,record,None,None)["status"],"pending")
+        settled = review(schedule,record,finish,wide)
+        self.assertEqual(settled["status"],"settled")
+        self.assertEqual(settled["ai"]["payout"],200*settled["ai"]["hits"])
+        self.assertEqual(settled["winningWide"][key(2,1)],200)
+        self.assertIn("half",settled)
+        with self.assertRaisesRegex(ValueError,"payout_mismatch"):
+            review(schedule,record,finish,dict(wide,pairs=wide["pairs"][:-1]))
+        with self.assertRaisesRegex(ValueError,"field_changed"):
+            review(schedule,record,dict(finish,horses=finish["horses"][:-1]),wide)
+        with self.assertRaisesRegex(ValueError,"wrong_result"):
+            review(schedule,record,dict(finish,raceID="other"),wide)
+        with self.assertRaisesRegex(ValueError,"irregular_finish"):
+            review(schedule,record,dict(finish,horses=finish["horses"][:3]+
+                   [dict(number=4,finishPosition=3)]+finish["horses"][4:]),wide)
+        record["ai"]["virtualWide"].append("0612")
+        with self.assertRaisesRegex(ValueError,"forecast_mismatch"):
+            review(schedule,record,finish,wide)
+
+    def test_no_capture_counts_as_missing(self):
+        from decision_review_v2 import build
+        with TemporaryDirectory() as root:
+            path = Path(root)/"20261220"
+            path.mkdir()
+            races = [dict(raceID="202606050602",raceDate="2026-12-20")]
+            (path/"PaceRecordingSchedule.json").write_text(json.dumps(dict(races=races)))
+            result = build(path)
+            self.assertEqual(result["counts"],{"no_record":1})
+            self.assertIsNone(result["totals"]["ai"]["wideBrier"])
+            self.assertEqual(result["totals"]["ai"]["evaluated"],0)

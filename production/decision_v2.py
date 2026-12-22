@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import datetime
 from itertools import combinations
-from math import isfinite
+from math import isfinite, sqrt
 
 
 def distribution(weights):
@@ -91,3 +91,24 @@ def check_time(rid, day, post, now, win, wide):
     if stamps[0] != stamps[1]:
         return "different_update"
     return "verified" if 1440 <= (post-now).total_seconds() <= 1560 else "outside_window"
+
+
+def blend(model,pairs):
+    # Normalize to three winners for regular finishes. Not a joint finish distribution.
+    raw = {"%02d%02d" % tuple(sorted((p["number1"],p["number2"]))):1/sqrt(p["oddsLow"]*p["oddsHigh"]) for p in pairs}
+    if set(raw)!=set(model):
+        raise ValueError("different field")
+    scale = 3/sum(raw.values())
+    proxy = {t:v*scale for t,v in raw.items()}
+    if max(proxy.values())>1:
+        raise ValueError("invalid probability proxy")
+    return {"win-derived":model,"wide-proxy":proxy,
+            "half":{t:(model[t]+proxy[t])/2 for t in model}}
+
+
+def challenger(ai, pairs):
+    # Separate marginal forecast. Never feed into the joint risk distribution.
+    probs = blend(ai["wide"], pairs)["half"]
+    prices = {"%02d%02d" % tuple(sorted((p["number1"],p["number2"]))):p["oddsLow"] for p in pairs}
+    eligible = [t for t,v in probs.items() if v >= .05 and v*prices[t] >= 1.10]
+    return dict(wide=probs, virtualWide=sorted(eligible,key=lambda t:(-probs[t]*prices[t],t))[:3])

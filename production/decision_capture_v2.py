@@ -3,7 +3,7 @@ import json
 import os
 import tempfile
 
-from decision_v2 import forecast, check_time
+from decision_v2 import forecast, check_time, challenger
 from jra_entry_source import JRAEntryAccessRestricted
 from jra_win_odds_source import parse_jra_win_odds, JRAAccessRestricted
 from jra_wide_odds_source import fetch_jra_wide_odds
@@ -45,7 +45,9 @@ def capture(base, topk, race, hist, target_date):
     try:
         if race.get("surface") not in {"芝", "ダ"} or not race.get("distance"):
             raise ValueError("course")
-        entry = base.fetch_jra_entry_table(rid, day, base.JST, observe_win_odds_navigation=True)
+        entry = base.fetch_jra_entry_table(rid, day, base.JST, observe_win_odds_navigation=True,
+                                           read_only_snapshot=True)
+        html = entry[0].attrs.pop("entryHTML")
         requested = base.now_jst()
         observation = []
 
@@ -55,7 +57,7 @@ def capture(base, topk, race, hist, target_date):
             record["win"] = evidence
             observation.extend((odds, payload, evidence, requested, received))
 
-        wide = fetch_jra_wide_odds(rid, day, entry_url=entry[2], clock=base.now_jst,
+        wide = fetch_jra_wide_odds(rid, day, entry_url=entry[2], entry_html=html, clock=base.now_jst,
                                    request_timeout=5, win_observer=observe)
         record["officialWide"] = wide
         if set(observation[0]["馬番"]) != set(entry[0]["馬番"]):
@@ -65,6 +67,10 @@ def capture(base, topk, race, hist, target_date):
                        aiProbability=float(h["AI勝率(%)"])) for h in out.to_dict("records")]
         record["horses"] = horses
         result = forecast(horses, wide["pairs"])
+        try:
+            result["half"] = challenger(result["ai"], wide["pairs"])
+        except ValueError:
+            record["halfStatus"] = "invalid_proxy"
         now = base.now_jst()
         status = check_time(rid, day, post, now, record["win"], wide)
         record.update(status=status, recordedAt=now.isoformat())

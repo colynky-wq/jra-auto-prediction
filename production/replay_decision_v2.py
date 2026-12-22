@@ -14,9 +14,7 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def replay():
-    scores = {m: [] for m in ("market", "ai")}
-    reasons = Counter()
+def cases(reasons):
     for row in read(ROOT / "AlignedPortfolioReview.json")["races"]:
         if row["raceDate"] not in ("2026-12-12", "2026-12-13", "2026-12-20") or row["resultState"] != "matched":
             continue
@@ -35,13 +33,16 @@ def replay():
             continue
         result = forecast(p["horses"], w["pairs"])
         finish = next(x for x in read(d / "ResultData.json") if x["raceID"] == rid)
-        top = {h["number"] for h in finish["horses"] if h.get("finishPosition") in (1,2,3)}
-        pairs = next(x for x in read(d / "WideValidation.json")["races"] if x["raceID"] == rid)["pairs"]
-        paid = {"%02d%02d" % tuple(sorted((x["number1"], x["number2"]))): x["payoutPer100Yen"]
-                for x in pairs if x["hit"]}
-        if len(top) != 3 or len(paid) != 3 or any({int(t[:2]), int(t[2:])} - top for t in paid):
-            reasons["incomplete_result"] += 1
-            continue
+        validation = next(x for x in read(d / "WideValidation.json")["races"] if x["raceID"] == rid)
+        from decision_review_v2 import payouts
+        top, paid = payouts(p["horses"], finish, validation)
+        yield d, rid, p, w, result, top, paid
+
+
+def replay():
+    scores = {m: [] for m in ("market", "ai")}
+    reasons = Counter()
+    for _, _, _, _, result, top, paid in cases(reasons):
         for m in scores:
             model = result[m]
             picks = model["virtualWide"]
