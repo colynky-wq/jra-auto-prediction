@@ -169,14 +169,16 @@ def parse_wide_page(html, race_id, date8, expected_numbers, received_at, *, insp
 
 
 def fetch_jra_wide_odds(race_id, date8, *, entry_url=None, session=None,
-                        clock=lambda: datetime.now(JST), inspect_final=False, request_timeout=20):
+                        clock=lambda: datetime.now(JST), inspect_final=False, request_timeout=20,
+                        win_observer=None):
     """Read the entry page, its race-specific odds page and the linked Wide tab."""
     if not re.fullmatch(r"[0-9]{12}", race_id) or not re.fullmatch(r"[0-9]{8}", date8):
         raise JRAWideOddsError("invalid JRA race identity")
     if session is None:
         with requests.Session() as client:
             return fetch_jra_wide_odds(race_id, date8, entry_url=entry_url, session=client,
-                                      clock=clock, inspect_final=inspect_final, request_timeout=request_timeout)
+                                      clock=clock, inspect_final=inspect_final, request_timeout=request_timeout,
+                                      win_observer=win_observer)
     session.headers.update(HEADERS)
     if entry_url is None:
         entry_url = discover_entry_url(race_id, date8, session, abort_on_restricted=True)
@@ -190,7 +192,10 @@ def fetch_jra_wide_odds(race_id, date8, *, entry_url=None, session=None,
     token = link_token(soup, "li.odds a[onclick]", "オッズ")
     odds_response = session.post(ACCESS_O, data={"cname": token}, headers={"Referer": entry_url},
                                  timeout=request_timeout, allow_redirects=False)
-    soup = BeautifulSoup(checked_page(odds_response, "odds"), "html.parser")
+    win_html = checked_page(odds_response, "odds")
+    if win_observer is not None:
+        win_observer(win_html, clock())
+    soup = BeautifulSoup(win_html, "html.parser")
     verify_header(soup, "単勝・複勝オッズ（馬番順）", race_id, date8)
     token = link_token(soup, "ul.nav.pills a[onclick]", "ワイド")
     wide_response = session.post(ACCESS_O, data={"cname": token}, headers={"Referer": ACCESS_O},

@@ -242,6 +242,12 @@ def predict_live_race_topk(
                 print("NO_CURRENT_ODDS_INDEPENDENT_ERROR", rid, repr(research_error))
         raise
 
+    return predict_observation(race, hist, target_date, observation, entry_bundle)
+
+
+def predict_observation(race, hist, target_date, observation, entry_bundle):
+    """Run the unchanged models on one supplied win observation."""
+    rid = race["race_id"]
     odds, win_odds_payload, win_odds_freshness, odds_requested, odds_received = observation
     if entry_bundle is None:
         entry_bundle = base.fetch_jra_entry_table(rid, base.TARGET_DATE8, base.JST)

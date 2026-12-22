@@ -2873,6 +2873,100 @@ private struct KeibaAIPill: View {
     }
 }
 
+private struct EarlyForecastCard: View {
+    struct Snapshot: Decodable {
+        struct Runner: Decodable {
+            let number: Int
+            let name: String
+        }
+        struct Model: Decodable {
+            let top: [String: [Double]]
+            let favoriteOutAndTop3: [String: Double]
+        }
+        let raceID, day, status, action, recordedAt: String
+        let researchOnly: Bool
+        let horses: [Runner]?
+        let axis, hole, favorite: Int?
+        let ai, market: Model?
+    }
+
+    let id: String
+    let date: String
+    @State private var snapshot: Snapshot?
+    private var day: String { String(date.filter { $0.isNumber }.prefix(8)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("発走約25分前の予測（試験）", systemImage: "clock")
+                .font(.headline)
+            if let s = snapshot, s.raceID == id, s.day == day {
+                if s.status == "verified" {
+                    Text("記録時刻 \(String(s.recordedAt.dropFirst(11).prefix(5))) JST ・ 購入は見送り")
+                        .font(.caption).foregroundStyle(.secondary)
+                    runner(s, s.axis, "軸")
+                    if let hole = s.hole {
+                        runner(s, hole, "穴")
+                        if let f = s.favorite, let joint = s.ai?.favoriteOutAndTop3[String(hole)] {
+                            Text("1番人気の\(f)番が4着以下、かつ\(hole)番が3着以内 " + String(format: "%.1f%%", joint * 100))
+                                .font(.caption)
+                        }
+                    } else {
+                        Text("穴候補なし")
+                    }
+                    Text("軸は3着内率が最高の馬。穴は6番人気以下で、市場推定を最も上回る馬。収益性は検証中です。")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("見送り ・ " + reason(s.status))
+                }
+            } else {
+                Text("記録を確認できるまで見送り").foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .task(id: day + id) {
+            snapshot = nil
+            guard day.count == 8, id.count == 12, id.allSatisfy({ $0.isNumber }),
+                  let url = URL(string: "https://raw.githubusercontent.com/colynky-wq/jra-auto-prediction/main/reports/\(day)/decision_v2/\(id).json") else { return }
+            repeat {
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: url)
+                    if let s = try? JSONDecoder().decode(Snapshot.self, from: data),
+                       s.raceID == id, s.day == day, s.researchOnly, s.action == "hold", !Task.isCancelled {
+                        snapshot = s
+                        return
+                    }
+                } catch is CancellationError { return } catch {}
+                let formatter = DateFormatter()
+                formatter.timeZone = TimeZone(identifier: "Asia/Tokyo")
+                formatter.dateFormat = "yyyyMMdd"
+                guard formatter.string(from: Date()) == day else { return }
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            } while !Task.isCancelled
+        }
+    }
+
+    private func reason(_ status: String) -> String {
+        switch status {
+        case "stale_or_future": return "更新から2分超、または時刻が不正です"
+        case "different_update": return "単勝とワイドの更新時刻が異なります"
+        case "outside_window": return "予定の記録時間外です"
+        default: return "価格または出走情報を確認できません"
+        }
+    }
+
+    @ViewBuilder
+    private func runner(_ s: Snapshot, _ number: Int?, _ title: String) -> some View {
+        if let n = number, let h = s.horses?.first(where: { $0.number == n }),
+           let a = s.ai?.top[String(n)], a.count == 3, let m = s.market?.top[String(n)]?.last {
+            Text("\(title)  \(n)番 \(h.name)").font(.subheadline.bold())
+            Text(String(format: "勝率 %.1f%% ・ 3着内 %.1f%%（市場比 %+.1fpt）", a[0]*100, a[2]*100, (a[2]-m)*100))
+                .font(.caption.monospacedDigit())
+        }
+    }
+}
+
 private struct KeibaAIUnpredictedRaceDetail: View {
     let item: KeibaAIScheduleItem
     let status: KeibaAIRaceStatus
@@ -2880,6 +2974,7 @@ private struct KeibaAIUnpredictedRaceDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                EarlyForecastCard(id: item.raceID, date: item.raceDate)
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text("\(item.venue) \(item.raceNumber)R")
@@ -2985,6 +3080,7 @@ private struct KeibaAIRaceDetailNew: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 conclusionCard
+                EarlyForecastCard(id: race.raceID, date: race.raceDate ?? research?.raceDate ?? "")
 
                 DisclosureGroup(isExpanded: $showReason) {
                     predictionSection
@@ -3048,7 +3144,7 @@ private struct KeibaAIRaceDetailNew: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.blue)
                 Spacer()
-                Text("AI評価 \(signal?.battle?.grade ?? "—")")
+                Text("購入は見送り")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 10)
@@ -3065,7 +3161,7 @@ private struct KeibaAIRaceDetailNew: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Label("AIの結論", systemImage: "sparkles")
+            Label("勝率順の予測", systemImage: "sparkles")
                 .font(.headline)
                 .accessibilityIdentifier("race-conclusion")
 
@@ -3076,69 +3172,7 @@ private struct KeibaAIRaceDetailNew: View {
                 conclusionHorseRow(label: "対抗", horse: sortedHorses[1], tint: .indigo)
             }
 
-            if let hole = signal?.longshotCandidates?.first {
-                HStack(spacing: 10) {
-                    Text("穴")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 42)
-                        .padding(.vertical, 6)
-                        .background(.pink, in: Capsule())
-                    Text("#\(hole.number) \(hole.name)")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(String(format: "%.1f倍", hole.odds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            } else if let hole = research?.longshotCandidates.first {
-                HStack(spacing: 10) {
-                    Text("穴")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 42)
-                        .padding(.vertical, 6)
-                        .background(.pink, in: Capsule())
-                    Text("#\(hole.number) \(hole.name)")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(String(format: "%.1f倍", hole.odds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("最有力の馬券候補（研究中）", systemImage: "ticket")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                if let choice = quickResearchChoice {
-                    Text("\(choice.betTypeLabel)  \(choice.ticketLabel)")
-                        .font(.title3.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(String(format: "AI推定的中率 %.1f%% / 保存時期待倍率 %.2f倍",
-                                choice.probabilityPct, choice.expectedMultiplierLow))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text("券種横断の比較候補。的中率の校正は未完了で、購入推奨ではありません。")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else if let pair = rankedSignalWidePairs.first, pair.wideOddsLow != nil {
-                    Text("ワイド  \(pair.number1)-\(pair.number2)  \(pair.name1) × \(pair.name2)")
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(String(format: "別系統のワイド参考値 / AI同時3着内 %.1f%%", pair.aiWideProbability))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("条件が揃ったときだけ候補を表示します。今は見送り・データ待ちです。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Text("普段はこの画面だけ見ればOKです。詳しい数字は下の『理由を見る』『研究データを見る』から確認できます。")
+            Text("収益性を検証中です。研究データの買い目は仮想評価用です。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
