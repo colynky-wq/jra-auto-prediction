@@ -124,6 +124,7 @@ def resilient_main() -> None:
     attempts: dict[str, int] = {}
     last_error: dict[str, str] = {}
 
+    early_attempts = set()
     while base.now_jst() < deadline:
         for race in flat:
             # A previous race's I/O may have consumed several minutes.
@@ -213,6 +214,23 @@ def resilient_main() -> None:
                         record_event(rid, base.TARGET_DATE8, "monitor_retry", exc)
                     except Exception:
                         pass
+        if (os.environ.get("KEIBAAI_JRA_WIDE_PILOT_DATE") == base.TARGET_DATE8
+                and os.environ.get("KEIBAAI_PUBLISH_RACEDATA", "").lower() in {"1", "true"}
+                and base.TARGET_DATE8 not in topk._JRA_FALLBACK_RESTRICTED):
+            pending_early = [r for r in flat if r["race_id"] not in processed | missed]
+            try:
+                from decision_capture_v2 import due, capture
+                early = due(base, pending_early, early_attempts, deadline)
+                if early:
+                    early_attempts.add(early["race_id"])
+                    capture(base, topk, early, hist, target_date)
+            except (JRAAccessRestricted, JRAEntryAccessRestricted) as exc:
+                integrity_best_effort(record_jra_refusal, base.HERE.parent, base.TARGET_DATE8,
+                                      early["race_id"], [r["race_id"] for r in pending_early],
+                                      base.now_jst(), type(exc).__name__ + ": " + str(exc))
+                raise
+            except Exception as exc:
+                print("DECISION_V2_ERROR", repr(exc))
         if base.TARGET_RACE_ID and base.TARGET_RACE_ID in processed | missed:
             break
         if all(r["race_id"] in processed | missed or (r.get("surface") == "障" or "障害" in str(r.get("race_name", ""))) for r in races):

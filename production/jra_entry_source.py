@@ -514,6 +514,7 @@ def fetch_entry_table(
     jst,
     *,
     observe_win_odds_navigation: bool = False,
+    read_only_snapshot: bool = False,
 ):
     """Return (DataFrame, fetch_time, actual_url), matching Colab contract."""
 
@@ -556,6 +557,11 @@ def fetch_entry_table(
             if any(message in text for message in ("アクセスが集中", "ご指定のページに接続できません")):
                 raise JRAEntryAccessRestricted("jra_entry_access_restricted_page")
             d = _parse_entry_table(text, race_id)
+            if read_only_snapshot:
+                # The early trial reuses this exact page and must not write the
+                # formal prerace snapshot or trigger another research pipeline.
+                d.attrs["entryHTML"] = text
+                return d, fetch_time, url
             if observe_win_odds_navigation:
                 # Reuse the entry page already needed by the model. No second
                 # navigation crawl and no guessed odds link for the fallback.

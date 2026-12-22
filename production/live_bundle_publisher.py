@@ -304,6 +304,8 @@ class Outbox:
                 if record['raceID'] != Path(path).stem or record['raceDate'] != self.day:
                     raise PublishError('simulator journal path identity mismatch')
             return remote if prior is not None else data
+        if path.startswith(f'reports/{self.date8}/decision_v2/') and remote is not None:
+            return remote  # first published attempt wins across overlapping workers
         immutable = (('/prerace/' in path and not path.endswith('/index.json'))
                      or path.endswith('/PaceRecordingSchedule.json')
                      or any(part in path for part in (
