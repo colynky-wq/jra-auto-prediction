@@ -2675,6 +2675,171 @@ struct KeibaAINewDesignView: View {
 // MARK: - Race Card
 // ============================================================
 
+private struct DecisionLedgerView: View {
+    struct Report: Decodable {
+        struct RaceRow: Decodable {
+            struct Leg: Decodable {
+                let betType: String
+                let unitYen: Int
+                let payoutYen: Int?
+            }
+            let raceDate, raceID, resultState: String
+            let settled: Bool
+            let legs: [Leg]
+            let totalStakeYen: Int
+            let returnYen: Int?
+        }
+        let projectionState, version, inputPolicy: String
+        let autoBetEnabled, formalRecommendationsEnabled: Bool
+        let races: [RaceRow]
+    }
+
+    struct Balance: Identifiable {
+        let id: String
+        var cost = 0
+        var paid = 0
+        var net: Int { paid - cost }
+    }
+
+    @State private var months: [Balance] = []
+    @State private var kinds: [Balance] = []
+    @State private var message = "検証済みの記録を確認中"
+    @State private var refresh = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("仮想収支の推移", systemImage: "chart.bar")
+                .font(.headline)
+            Text("従来のV1・全期間。発走25分前の試験と端末の予想は含みません。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(message).font(.subheadline)
+            if !months.isEmpty {
+                chart("月別", months)
+                chart("券種別", kinds)
+                Text("購入時の価格にずれがある過去検証です。将来の収益を保証しません。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("再読み込み") { refresh += 1 }
+            }
+        }
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .task(id: refresh) { await load() }
+    }
+
+    private func chart(_ title: String, _ rows: [Balance]) -> some View {
+        let scale = max(1, rows.map { abs($0.net) }.max() ?? 0)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.subheadline.bold())
+            ForEach(rows) { row in
+                let tint = row.net < 0 ? Color.orange : Color.blue
+                HStack {
+                    Text(row.id)
+                    Spacer()
+                    Text(String(format: "%+d円", row.net)).foregroundStyle(tint)
+                }
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                GeometryReader { geo in
+                    let half = geo.size.width / 2
+                    let length = half * CGFloat(abs(row.net)) / CGFloat(scale)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.10))
+                        Capsule().fill(tint).frame(width: length)
+                            .offset(x: row.net < 0 ? half - length : half)
+                        Rectangle().fill(Color.secondary).frame(width: 1).offset(x: half)
+                    }
+                }
+                .frame(height: 9).accessibilityHidden(true)
+                Text("仮想 \(row.cost)円 ・ 払戻 \(row.paid)円")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @MainActor private func load() async {
+        guard let url = URL(string: "https://raw.githubusercontent.com/colynky-wq/jra-auto-prediction/main/AlignedPortfolioReview.json") else { return }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let report = try JSONDecoder().decode(Report.self, from: data)
+            guard report.version == "aligned-portfolio-review-v1",
+                  report.inputPolicy == "formal-portfolio-inputs-v1",
+                  report.projectionState == "verified", !report.autoBetEnabled,
+                  !report.formalRecommendationsEnabled else { throw URLError(.cannotParseResponse) }
+            var byMonth: [String: Balance] = [:]
+            var byKind: [String: Balance] = [:]
+            var seen = Set<String>()
+            let labels = ["win": "単勝", "wide": "ワイド", "trio": "3連複", "place": "複勝"]
+            for race in report.races where race.settled {
+                guard race.resultState == "matched", seen.insert(race.raceID).inserted,
+                      let paid = race.returnYen, race.totalStakeYen > 0,
+                      race.legs.reduce(0, { $0 + $1.unitYen }) == race.totalStakeYen,
+                      race.legs.reduce(0, { $0 + ($1.payoutYen ?? 0) }) == paid else {
+                    throw URLError(.cannotParseResponse)
+                }
+                let month = String(race.raceDate.prefix(7))
+                byMonth[month, default: Balance(id: month)].cost += race.totalStakeYen
+                byMonth[month, default: Balance(id: month)].paid += paid
+                for leg in race.legs {
+                    guard let amount = leg.payoutYen, amount >= 0, leg.unitYen > 0 else { throw URLError(.cannotParseResponse) }
+                    let kind = labels[leg.betType] ?? leg.betType
+                    byKind[kind, default: Balance(id: kind)].cost += leg.unitYen
+                    byKind[kind, default: Balance(id: kind)].paid += amount
+                }
+            }
+            guard !Task.isCancelled else { return }
+            months = byMonth.values.sorted { $0.id < $1.id }
+            kinds = byKind.values.sorted { $0.cost > $1.cost }
+            let net = months.reduce(0) { $0 + $1.net }
+            message = seen.isEmpty ? "精算済みの仮想記録はありません" : "参加 \(seen.count)R ・ 合計 " + String(format: "%+d円", net)
+        } catch {
+            if !Task.isCancelled { message = "精算記録を確認できないため集計保留" }
+        }
+    }
+}
+
+private struct DecisionListSummary: View {
+    let horses: [Horse]
+
+    private var hole: Horse? {
+        horses.filter { h in
+            guard let ai = h.aiTop3Probability, let market = h.marketTop3Probability,
+                  ai > market, h.odds >= 1 else { return false }
+            return horses.filter { $0.odds >= 1 && $0.odds < h.odds }.count >= 5
+        }.max { gap($0) < gap($1) }
+    }
+
+    private func gap(_ h: Horse) -> Double {
+        (h.aiTop3Probability ?? 0) - (h.marketTop3Probability ?? 0)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("購入は見送り ・ 仮想評価のみ", systemImage: "pause.circle")
+                .font(.caption.bold()).foregroundStyle(.secondary)
+            if let axis = horses.max(by: { ($0.aiTop3Probability ?? -1) < ($1.aiTop3Probability ?? -1) }),
+               let p = axis.aiTop3Probability {
+                Text("通常予測の3着内率 ・ 25分前の試験は詳細へ").foregroundStyle(.secondary)
+                Text("軸 \(axis.number)番 \(axis.name)　3着内 " + String(format: "%.1f%%", p))
+                if let h = hole, let a = h.aiTop3Probability {
+                    Text("穴 \(h.number)番 \(h.name)　" + String(format: "%.1f%%（市場比 %+.1fpt）", a, gap(h)))
+                } else {
+                    Text("市場推定を上回る6番人気以下の候補なし").foregroundStyle(.secondary)
+                }
+                if let f = horses.filter({ $0.odds >= 1 }).min(by: { $0.odds < $1.odds }),
+                   let a = f.aiTop3Probability, (0...100).contains(a) {
+                    Text("1番人気 \(f.number)番の4着以下 " + String(format: "%.1f%%", 100 - a))
+                        .foregroundStyle(a < 50 ? Color.orange : Color.secondary)
+                    if a < 50 {
+                        Text("予測では3着内より着外の確率が高め").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 private struct KeibaAIRaceCard: View {
     let item: KeibaAIScheduleItem
     let status: KeibaAIRaceStatus
@@ -2727,16 +2892,8 @@ private struct KeibaAIRaceCard: View {
                 }
             }
 
-            if let hole = signal?.longshotCandidates?.first {
-                HStack(spacing: 7) {
-                    Label("穴候補", systemImage: "sparkles")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.pink)
-                    Text("#\(hole.number) \(hole.name)")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer()
-                }
+            if status != .excluded {
+                DecisionListSummary(horses: item.prediction?.horses ?? [])
             }
 
             HStack(spacing: 8) {
@@ -2873,6 +3030,255 @@ private struct KeibaAIPill: View {
     }
 }
 
+private struct VirtualWideReview: View {
+    struct Review: Decodable {
+        struct Row: Decodable {
+            let status: String
+            let winningWide: [String: Int]?
+            let top: [Int]?
+        }
+        let day: String
+        let researchOnly: Bool
+        let races: [String: Row]
+    }
+
+    let s: EarlyForecastCard.Snapshot
+    @State private var result: Review.Row?
+    @State private var chosen: [Int] = []
+    @State private var saved: String?
+    @State private var loading = false
+    private var storageKey: String { "KeibaAI.v2.wide.\(s.day).\(s.raceID)" }
+    private var deadline: Date {
+        ISO8601DateFormatter().date(from: s.scheduledPost) ?? .distantPast
+    }
+    private var winners: [String: Int]? {
+        guard result?.status == "settled", let w = result?.winningWide, w.count == 3 else { return nil }
+        return w
+    }
+
+    var body: some View {
+        DisclosureGroup("仮想ワイドと結果の振り返り") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("1点100円で比較します。実際の購入はできません。")
+                    .foregroundStyle(.secondary)
+                if let saved {
+                    line("自分", [saved])
+                } else if Date() < deadline && winners == nil {
+                    selector
+                } else {
+                    Text("自分の予想は未登録です")
+                }
+                if let ai = s.ai {
+                    line("AI", ai.virtualWide)
+                    if let risk = ai.quotedRisk {
+                        riskView(risk)
+                    }
+                }
+                if let market = s.market {
+                    line("市場基準", market.virtualWide)
+                }
+                if let winners {
+                    if let top = result?.top {
+                        Text("3着内（馬番順） " + top.sorted().map { String($0) }.joined(separator: "・"))
+                        if let axis = s.axis {
+                            Text(top.contains(axis) ? "軸は3着内。相手の選択と収支を確認しましょう。" : "軸が4着以下。軸に依存した組はすべて不的中です。")
+                        }
+                        if let hole = s.hole, let favorite = s.favorite {
+                            Text("1番人気の着外と穴の入着 " + (!top.contains(favorite) && top.contains(hole) ? "両方成立" : "同時には成立せず"))
+                        }
+                    }
+                    Text("確定払戻（100円あたり）").bold()
+                    ForEach(winners.keys.sorted(), id: \.self) { t in
+                        Text("\(pair(t))　\(winners[t] ?? 0)円")
+                    }
+                } else {
+                    Text(result?.status == "unresolved" ? "出走馬や払戻の確認が必要なため集計保留" : "結果の照合待ち")
+                    Button("結果を再確認") { Task { await refresh() } }.disabled(loading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .font(.caption)
+            .task(id: storageKey) {
+                saved = UserDefaults.standard.string(forKey: storageKey)
+                if Date() >= deadline { await refresh() }
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private var selector: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("自分の予想を2頭選択 ・ 発走予定時刻までに1回保存")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 46))]) {
+                ForEach((s.horses ?? []).map(\.number).sorted(), id: \.self) { n in
+                    Button {
+                        if chosen.contains(n) { chosen.removeAll { $0 == n } }
+                        else if chosen.count < 2 { chosen.append(n) }
+                    } label: {
+                        Text("\(n)").frame(minWidth: 34, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(chosen.contains(n) ? Color.blue : Color.gray)
+                    .accessibilityLabel("\(n)番" + (chosen.contains(n) ? " 選択中" : ""))
+                }
+            }
+            Button("この端末に仮想予想を保存") {
+                guard Date() < deadline, winners == nil, chosen.count == 2 else { return }
+                if UserDefaults.standard.string(forKey: storageKey) == nil {
+                    let ticket = chosen.sorted().map { String(format: "%02d", $0) }.joined()
+                    UserDefaults.standard.set(ticket, forKey: storageKey)
+                }
+                saved = UserDefaults.standard.string(forKey: storageKey)
+            }
+            .disabled(chosen.count != 2 || Date() >= deadline)
+        }
+    }
+
+    private func pair(_ t: String) -> String { "\(t.prefix(2))－\(t.suffix(2))" }
+
+    private func line(_ label: String, _ tickets: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).bold()
+            if tickets.isEmpty {
+                Text("見送り")
+            } else {
+                Text(tickets.map { pair($0) }.joined(separator: "、"))
+                let cost = tickets.count * 100
+                if let winners {
+                    let paid = tickets.reduce(0) { $0 + (winners[$1] ?? 0) }
+                    Text("仮想 \(cost)円 ・ 払戻 \(paid)円 ・ 収支 \(paid - cost)円")
+                } else {
+                    Text("仮想 \(cost)円")
+                }
+            }
+        }
+    }
+
+    private func riskView(_ risk: [String: Double]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("AIの仮想収支分布（記録時の下限オッズを仮定）")
+            Text(String(format: "黒字 %.1f%%　元返し %.1f%%", 100*(risk["profit"] ?? 0), 100*(risk["even"] ?? 0)))
+            Text(String(format: "トリガミ %.1f%%　全外れ %.1f%%", 100*(risk["torigami"] ?? 0), 100*(risk["miss"] ?? 0)))
+            Text("締切までに価格が変動し、この下限を割る場合があります。")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @MainActor private func refresh() async {
+        guard !loading, let url = URL(string: "https://raw.githubusercontent.com/colynky-wq/jra-auto-prediction/main/reports/\(s.day)/DecisionReviewV2.json") else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let (data, _) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+            let report = try JSONDecoder().decode(Review.self, from: data)
+            guard report.day == s.day, report.researchOnly, !Task.isCancelled else { return }
+            result = report.races[s.raceID]
+        } catch { return }
+    }
+}
+
+private struct EarlyForecastCard: View {
+    struct Snapshot: Decodable {
+        struct Runner: Decodable {
+            let number: Int
+            let name: String
+        }
+        struct Model: Decodable {
+            let top: [String: [Double]]
+            let favoriteOutAndTop3: [String: Double]
+            let virtualWide: [String]
+            let quotedRisk: [String: Double]?
+        }
+        let raceID, day, status, action, recordedAt, scheduledPost: String
+        let researchOnly: Bool
+        let horses: [Runner]?
+        let axis, hole, favorite: Int?
+        let ai, market: Model?
+    }
+
+    let id: String
+    let date: String
+    @State private var snapshot: Snapshot?
+    private var day: String { String(date.filter { $0.isNumber }.prefix(8)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("発走約25分前の予測（試験）", systemImage: "clock")
+                .font(.headline)
+            if let s = snapshot, s.raceID == id, s.day == day {
+                if s.status == "verified" {
+                    Text("記録時刻 \(String(s.recordedAt.dropFirst(11).prefix(5))) JST ・ 購入は見送り")
+                        .font(.caption).foregroundStyle(.secondary)
+                    runner(s, s.axis, "軸")
+                    if let hole = s.hole {
+                        runner(s, hole, "穴")
+                        if let f = s.favorite, let joint = s.ai?.favoriteOutAndTop3[String(hole)] {
+                            Text("1番人気の\(f)番が4着以下、かつ\(hole)番が3着以内 " + String(format: "%.1f%%", joint * 100))
+                                .font(.caption)
+                        }
+                    } else {
+                        Text("穴候補なし")
+                    }
+                    VirtualWideReview(s: s).id(s.day + s.raceID)
+                    if let f = s.favorite, let p = s.ai?.top[String(f)]?.last {
+                        Text("1番人気の4着以下 " + String(format: "%.1f%%", 100 * (1 - p)))
+                            .font(.caption.monospacedDigit())
+                    }
+                    Text("軸は3着内率が最高の馬。穴は6番人気以下で、市場推定を最も上回る馬。収益性は検証中です。")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("見送り ・ " + reason(s.status))
+                }
+            } else {
+                Text("記録を確認できるまで見送り").foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .task(id: day + id) {
+            snapshot = nil
+            guard day.count == 8, id.count == 12, id.allSatisfy({ $0.isNumber }),
+                  let url = URL(string: "https://raw.githubusercontent.com/colynky-wq/jra-auto-prediction/main/reports/\(day)/decision_v2/\(id).json") else { return }
+            repeat {
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: url)
+                    if let s = try? JSONDecoder().decode(Snapshot.self, from: data),
+                       s.raceID == id, s.day == day, s.researchOnly, s.action == "hold", !Task.isCancelled {
+                        snapshot = s
+                        return
+                    }
+                } catch is CancellationError { return } catch {}
+                let formatter = DateFormatter()
+                formatter.timeZone = TimeZone(identifier: "Asia/Tokyo")
+                formatter.dateFormat = "yyyyMMdd"
+                guard formatter.string(from: Date()) == day else { return }
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            } while !Task.isCancelled
+        }
+    }
+
+    private func reason(_ status: String) -> String {
+        switch status {
+        case "stale_or_future": return "更新から2分超、または時刻が不正です"
+        case "different_update": return "単勝とワイドの更新時刻が異なります"
+        case "outside_window": return "予定の記録時間外です"
+        default: return "価格または出走情報を確認できません"
+        }
+    }
+
+    @ViewBuilder
+    private func runner(_ s: Snapshot, _ number: Int?, _ title: String) -> some View {
+        if let n = number, let h = s.horses?.first(where: { $0.number == n }),
+           let a = s.ai?.top[String(n)], a.count == 3, let m = s.market?.top[String(n)]?.last {
+            Text("\(title)  \(n)番 \(h.name)").font(.subheadline.bold())
+            Text(String(format: "勝率 %.1f%% ・ 3着内 %.1f%%（市場比 %+.1fpt）", a[0]*100, a[2]*100, (a[2]-m)*100))
+                .font(.caption.monospacedDigit())
+        }
+    }
+}
+
 private struct KeibaAIUnpredictedRaceDetail: View {
     let item: KeibaAIScheduleItem
     let status: KeibaAIRaceStatus
@@ -2880,6 +3286,7 @@ private struct KeibaAIUnpredictedRaceDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                EarlyForecastCard(id: item.raceID, date: item.raceDate)
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text("\(item.venue) \(item.raceNumber)R")
@@ -2985,6 +3392,7 @@ private struct KeibaAIRaceDetailNew: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 conclusionCard
+                EarlyForecastCard(id: race.raceID, date: race.raceDate ?? research?.raceDate ?? "")
 
                 DisclosureGroup(isExpanded: $showReason) {
                     predictionSection
@@ -3048,7 +3456,7 @@ private struct KeibaAIRaceDetailNew: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.blue)
                 Spacer()
-                Text("AI評価 \(signal?.battle?.grade ?? "—")")
+                Text("購入は見送り")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 10)
@@ -3065,7 +3473,7 @@ private struct KeibaAIRaceDetailNew: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Label("AIの結論", systemImage: "sparkles")
+            Label("勝率順の予測", systemImage: "sparkles")
                 .font(.headline)
                 .accessibilityIdentifier("race-conclusion")
 
@@ -3076,69 +3484,7 @@ private struct KeibaAIRaceDetailNew: View {
                 conclusionHorseRow(label: "対抗", horse: sortedHorses[1], tint: .indigo)
             }
 
-            if let hole = signal?.longshotCandidates?.first {
-                HStack(spacing: 10) {
-                    Text("穴")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 42)
-                        .padding(.vertical, 6)
-                        .background(.pink, in: Capsule())
-                    Text("#\(hole.number) \(hole.name)")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(String(format: "%.1f倍", hole.odds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            } else if let hole = research?.longshotCandidates.first {
-                HStack(spacing: 10) {
-                    Text("穴")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 42)
-                        .padding(.vertical, 6)
-                        .background(.pink, in: Capsule())
-                    Text("#\(hole.number) \(hole.name)")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(String(format: "%.1f倍", hole.odds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("最有力の馬券候補（研究中）", systemImage: "ticket")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                if let choice = quickResearchChoice {
-                    Text("\(choice.betTypeLabel)  \(choice.ticketLabel)")
-                        .font(.title3.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(String(format: "AI推定的中率 %.1f%% / 保存時期待倍率 %.2f倍",
-                                choice.probabilityPct, choice.expectedMultiplierLow))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text("券種横断の比較候補。的中率の校正は未完了で、購入推奨ではありません。")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else if let pair = rankedSignalWidePairs.first, pair.wideOddsLow != nil {
-                    Text("ワイド  \(pair.number1)-\(pair.number2)  \(pair.name1) × \(pair.name2)")
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(String(format: "別系統のワイド参考値 / AI同時3着内 %.1f%%", pair.aiWideProbability))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("条件が揃ったときだけ候補を表示します。今は見送り・データ待ちです。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Text("普段はこの画面だけ見ればOKです。詳しい数字は下の『理由を見る』『研究データを見る』から確認できます。")
+            Text("収益性を検証中です。研究データの買い目は仮想評価用です。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -4991,6 +5337,7 @@ private struct KeibaAIPerformanceView: View {
                 }
 
                 if let data, let period = selectedPeriod {
+                    DecisionLedgerView()
                     KeibaAIPerformanceNotice(notes: data.notes)
 
                     VStack(alignment: .leading, spacing: 8) {
