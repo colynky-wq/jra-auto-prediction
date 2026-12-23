@@ -2797,6 +2797,95 @@ private struct DecisionLedgerView: View {
     }
 }
 
+private struct WinBandRow: Identifiable {
+    let id: Int
+    let name: String
+    let win: Double
+    let market: Double
+    let top3: Double?
+
+    enum Band: String {
+        case high = "勝ち候補"
+        case middle = "中間"
+        case low = "勝率低め"
+    }
+
+    var band: Band {
+        if min(win, market) >= 20 { return .high }
+        if max(win, market) <= 2 { return .low }
+        return .middle
+    }
+
+    static func regular(_ horses: [Horse]) -> [Self] {
+        horses.map {
+            Self(id: $0.number, name: $0.name, win: $0.aiProbability,
+                 market: $0.marketProbability, top3: $0.aiTop3Probability)
+        }
+    }
+
+    static func valid(_ rows: [Self]) -> Bool {
+        guard rows.count >= 2, Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ $0.id > 0 && $0.win > 0 && $0.win <= 100 &&
+                                $0.market > 0 && $0.market <= 100 }) else { return false }
+        return abs(rows.reduce(0.0) { $0 + $1.win } - 100) < 0.05 &&
+               abs(rows.reduce(0.0) { $0 + $1.market } - 100) < 0.05
+    }
+}
+
+private struct WinBandPanel: View {
+    let rows: [WinBandRow]
+    @State private var showMiddle = false
+    @State private var showLow = false
+
+    private func group(_ band: WinBandRow.Band) -> [WinBandRow] {
+        rows.filter { $0.band == band }.sorted {
+            $0.win == $1.win ? $0.id < $1.id : $0.win > $1.win
+        }
+    }
+
+    private func heading(_ band: WinBandRow.Band) -> some View {
+        let entries = group(band)
+        let numbers = entries.map { String($0.id) }.joined(separator: "・")
+        return Text(band.rawValue + (entries.isEmpty ? "　該当なし" : "　\(entries.count)頭　" + numbers + " 番"))
+            .font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func details(_ band: WinBandRow.Band) -> some View {
+        ForEach(group(band)) { h in
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(h.id)番　\(h.name)").font(.subheadline.bold())
+                Text(String(format: "勝率　AI %.3f%%　市場 %.3f%%", h.win, h.market))
+                if let p = h.top3, p >= h.win - 0.001, p <= 100 {
+                    Text(String(format: "AI 3着内 %.1f%%", p))
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("conclusion-win-probability-\(h.id)")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if WinBandRow.valid(rows) {
+                heading(.high).foregroundStyle(Color.teal)
+                details(.high)
+                Divider()
+                if group(.low).isEmpty {
+                    heading(.low)
+                } else {
+                    DisclosureGroup(isExpanded: $showLow) { details(.low) } label: { heading(.low) }
+                }
+                DisclosureGroup(isExpanded: $showMiddle) { details(.middle) } label: { heading(.middle) }
+                Text("AIと市場の推定勝率がともに20%以上なら勝ち候補、ともに2%以下なら勝率低め。ほかは中間です。勝率が低い馬にも2・3着の可能性があります。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("全馬の勝率を確認できるまで分類を保留します。").font(.caption)
+            }
+        }
+    }
+}
+
 private struct DecisionListSummary: View {
     let horses: [Horse]
 
@@ -2816,6 +2905,13 @@ private struct DecisionListSummary: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("購入は見送り ・ 仮想評価のみ", systemImage: "pause.circle")
                 .font(.caption.bold()).foregroundStyle(.secondary)
+            let rows = WinBandRow.regular(horses)
+            if WinBandRow.valid(rows) {
+                let high = rows.filter { $0.band == .high }.map { String($0.id) }.joined(separator: "・")
+                let count = rows.filter { $0.band == .low }.count
+                Text((high.isEmpty ? "勝ち候補なし" : "勝ち候補 " + high + "番") + "　勝率低め \(count)頭")
+                    .font(.subheadline.bold())
+            }
             if let axis = horses.max(by: { ($0.aiTop3Probability ?? -1) < ($1.aiTop3Probability ?? -1) }),
                let p = axis.aiTop3Probability {
                 Text("通常予測の3着内率 ・ 25分前の試験は詳細へ").foregroundStyle(.secondary)
@@ -2876,7 +2972,7 @@ private struct KeibaAIRaceCard: View {
 
             if let horse = topHorse {
                 HStack(spacing: 8) {
-                    Text("本命")
+                    Text("AI勝率1位")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
@@ -3202,6 +3298,19 @@ private struct EarlyForecastCard: View {
     @State private var snapshot: Snapshot?
     private var day: String { String(date.filter { $0.isNumber }.prefix(8)) }
 
+    private func winRows(_ s: Snapshot) -> [WinBandRow] {
+        guard let horses = s.horses else { return [] }
+        var rows: [WinBandRow] = []
+        for h in horses {
+            let key = String(h.number)
+            guard let a = s.ai?.top[key], a.count == 3,
+                  let m = s.market?.top[key], m.count == 3 else { return [] }
+            rows.append(WinBandRow(id: h.number, name: h.name, win: a[0] * 100,
+                                   market: m[0] * 100, top3: a[2] * 100))
+        }
+        return rows
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("発走約25分前の予測（試験）", systemImage: "clock")
@@ -3210,6 +3319,7 @@ private struct EarlyForecastCard: View {
                 if s.status == "verified" {
                     Text("記録時刻 \(String(s.recordedAt.dropFirst(11).prefix(5))) JST ・ 購入は見送り")
                         .font(.caption).foregroundStyle(.secondary)
+                    WinBandPanel(rows: winRows(s))
                     runner(s, s.axis, "軸")
                     if let hole = s.hole {
                         runner(s, hole, "穴")
@@ -3473,16 +3583,11 @@ private struct KeibaAIRaceDetailNew: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Label("勝率順の予測", systemImage: "sparkles")
+            Label("1着の可能性（通常予測）", systemImage: "sparkles")
                 .font(.headline)
                 .accessibilityIdentifier("race-conclusion")
 
-            if let top = sortedHorses.first {
-                conclusionHorseRow(label: "本命", horse: top, tint: .blue)
-            }
-            if sortedHorses.count > 1 {
-                conclusionHorseRow(label: "対抗", horse: sortedHorses[1], tint: .indigo)
-            }
+            WinBandPanel(rows: WinBandRow.regular(sortedHorses))
 
             Text("収益性を検証中です。研究データの買い目は仮想評価用です。")
                 .font(.caption)
@@ -3490,25 +3595,6 @@ private struct KeibaAIRaceDetailNew: View {
         }
         .padding(18)
         .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 22))
-    }
-
-    private func conclusionHorseRow(label: String, horse: Horse, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Text(label)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 42)
-                .padding(.vertical, 6)
-                .background(tint, in: Capsule())
-            Text("#\(horse.number) \(horse.name)")
-                .font(.headline)
-                .lineLimit(1)
-            Spacer()
-            Text(String(format: "%.1f%%", horse.aiProbability))
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(tint)
-                .accessibilityIdentifier("conclusion-win-probability-\(horse.number)")
-        }
     }
 
     private func profileIdentity(for horse: Horse) -> KeibaAIHorseIdentity {
