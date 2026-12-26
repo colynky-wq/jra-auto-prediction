@@ -2,7 +2,7 @@
 
 Status: first_frozen_descriptive_only
 Model: longshot-top3-market-residual-v1-20261123
-Verified audit: 2026-12-26T14:45:54+09:00
+Verified audit: 2026-12-26T16:25:11+09:00
 Eligible formal races: 178
 First-frozen specialist captures: 178
 Capture coverage: 100.0%
