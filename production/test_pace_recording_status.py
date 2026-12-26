@@ -15,6 +15,20 @@ class TestRecordingStatus(unittest.TestCase):
         history=pd.DataFrame({'レースID':[o['raceID']]*3,'日付':[o['raceDate']]*3,'馬番':[1,2,3],'障害':[False]*3})
         return folder,pred,actual,history,o
     def run_case(self,root,history,now=NOW):return build(root/'reports',root/'laps',history,root/'models',now)
+    def test_refusal_explains_missing_without_changing_saved(self):
+        from capture_integrity_runtime import record_jra_refusal
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);folder,pred,actual,h,o=self.setup_case(root)
+            record_jra_refusal(root, '20261017', o['raceID'], [o['raceID']], NOW,
+                               'jra_navigation_access_restricted_http_403')
+            row=self.run_case(root,h,now=NOW+timedelta(hours=1))['races'][0]
+            self.assertEqual(row['recordingState'],'missing')
+            self.assertTrue(any('アクセス拒否' in issue for issue in row['issues']))
+            (folder/'PacePrediction.json').write_text(json.dumps(pred))
+            row=self.run_case(root,h,now=NOW+timedelta(hours=1))['races'][0]
+            self.assertEqual(row['recordingState'],'saved')
+            self.assertFalse(any('アクセス拒否' in issue for issue in row['issues']))
+
     def test_saved_then_matched(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);folder,pred,actual,h,o=self.setup_case(root);(folder/'PacePrediction.json').write_text(json.dumps(pred))
