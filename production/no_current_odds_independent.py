@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 
 from horse_identity_runtime import assign_horse_keys
+from capture_integrity_runtime import jra_optional_refusal_recorded, record_optional_jra_refusal
+from jra_entry_source import JRAEntryAccessRestricted
 import live_monitor_dry_run as base
 from market_shrink_shadow import JST, fingerprint, _write_first
 from no_current_odds_shadow import verify_model
@@ -205,10 +207,15 @@ def record_best_effort(root, race, hist, target_date, *, clock=base.now_jst):
         post = datetime.fromisoformat(day + "T" + str(race["start_time"])).replace(tzinfo=JST)
         if not post - timedelta(minutes=12) <= clock() <= post - timedelta(minutes=8):
             raise ValueError("independent T10 window passed")
+        if jra_optional_refusal_recorded(root, day.replace("-", "")):
+            return {"status": "officialAccessRestricted"}
         meta, model = verify_model()
         entries, _, _ = base.fetch_jra_entry_table(rid, day.replace("-", ""), JST)
         value = build(race, entries, entries.attrs.get("allBetEntryEvidence"),
                       hist, target_date, meta, model, clock=clock)
         return {"status": "prospectively_frozen", "path": str(_write_first(path, value))}
+    except JRAEntryAccessRestricted as exc:
+        record_optional_jra_refusal(root, day.replace("-", ""), rid, clock(), str(exc))
+        raise
     except Exception as exc:
         return {"status": "error_no_formal_impact", "reason": str(exc)[:200]}
