@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 
 from all_bet_forward import write_first
+from capture_integrity_runtime import jra_optional_refusal_recorded, record_optional_jra_refusal
+from jra_entry_source import JRAEntryAccessRestricted
+from jra_win_odds_source import JRAAccessRestricted
 from jra_trio_odds_source import fetch_jra_trio_odds, save_research
 from win_odds_freshness import JST
 from formal_portfolio_capture import digest
@@ -25,13 +28,15 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fet
         return "notEligible"
     folder = Path(root)/"reports"/date8
     folder.mkdir(parents=True, exist_ok=True)
-    if (folder/"JRAWinOddsFallbackAccessRestricted.json").exists():
+    if jra_optional_refusal_recorded(root, date8):
         return "officialAccessRestricted"
     with (folder/".jra_trio_pilot.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return "busy"
+        if jra_optional_refusal_recorded(root, date8):
+            return "officialAccessRestricted"
         attempt = folder/"JRATrioPilotAttempt.json"
         if attempt.exists():
             return "alreadyAttempted"
@@ -51,6 +56,9 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST), fetch=fet
                     or set(snap["horseNumbers"]) != {int(h["number"]) for h in race["horses"]}):
                 raise ValueError("race or roster mismatch")
             outcome = "verifiedSaved" if save_research(root,snap,clock=clock) else "deadlineMissed"
+        except (JRAAccessRestricted, JRAEntryAccessRestricted) as exc:
+            record_optional_jra_refusal(root, date8, rid, clock(), str(exc))
+            reason = str(exc)
         except Exception as exc:
             reason = type(exc).__name__
         record = {"version":"jra-trio-pilot-v1","researchOnly":True,"raceID":rid,"raceDate":day,
