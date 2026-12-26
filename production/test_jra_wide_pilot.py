@@ -53,6 +53,13 @@ class JRAWidePilotTests(unittest.TestCase):
         result.update(sourceEntryURL=URL, sourceEntryPageSha256="a" * 64)
         return result
 
+    def test_prior_refusal_blocks_optional_quote(self):
+        from capture_integrity_runtime import record_jra_refusal
+        record_jra_refusal(self.root, DATE, RACE, [RACE], self.now, "jra_entry_access_restricted_http_403")
+        self.assertEqual(capture(self.root, self.race, URL, clock=self.clock,
+                                 fetch=lambda *a,**k:self.fail("must not fetch")), "fetchFailed")
+        self.assertEqual(json.loads(self.snapshot.read_text())["quoteReason"], "officialAccessRestricted")
+
     def test_full_capture_publisher_and_settlement(self):
         state = capture(self.root, self.race, URL, clock=self.clock, fetch=self.quote)
         self.assertEqual(state, "verifiedAtDecision")
