@@ -1,7 +1,7 @@
 # Frozen T10 retrospective benchmark: historical 2024 market calibration
 
 Status: retrospective_same_timestamp_not_prospective_promotion
-Source aligned audit: 2026-12-20T16:43:09+09:00
+Source aligned audit: 2026-12-26T11:39:45+09:00
 2024-selected market power: 1.05
 Matched formal win races: 289
 

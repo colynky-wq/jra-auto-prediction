@@ -3,7 +3,7 @@
 **Status: BLOCKED — no current H1-H4 research result.**
 The prior verified research report has been superseded, not carried forward as today's result.
 
-Source audit: 2026-12-20T16:43:09+09:00
+Source audit: 2026-12-26T11:39:45+09:00
 Projection: verified; current counts: True
 Block reason: aligned input-quality failures
 Official-quality missing T-10 captures: 118
@@ -16,7 +16,7 @@ activation are inferred from this blocked status.
 
 ## 単勝・3連複の独立検証
 
-2026年12月14日以降の発走前記録 33R、方式別の判定ができたレース 32R。1点100円の仮想購入。
+2026年12月14日以降の発走前記録 41R、方式別の判定ができたレース 32R。1点100円の仮想購入。
 
 | 方式 | 精算R | 的中R | 購入額 | 払戻額 | 人気順の払戻額 | 回収率 |
 |---|---:|---:|---:|---:|---:|---:|

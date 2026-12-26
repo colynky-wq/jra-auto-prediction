@@ -1,11 +1,11 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-20T16:43:09+09:00
+Source strict audit: 2026-12-26T11:39:45+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification
-- Verified aligned races: 298
+- Verified aligned races: 306
 - Independently matched races: 289
 - Remaining matched races for the 300-R research gate: 11
 - Formal capture misses: 118
@@ -27,7 +27,7 @@ Lower Brier is better. A negative AI-minus-market delta favors AI.
 These historical scores are not evidence that any new model improves future bets.
 
 ## Track 3: Prospectively frozen candidate validation
-- Immutable T-10 shadow records: 194
+- Immutable T-10 shadow records: 202
 - Independently result-matched shadows: 186
 - Current evidence status: prospective_descriptive_only
 - 100 prospective matched races is only a descriptive review milestone.
