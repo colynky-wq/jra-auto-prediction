@@ -58,6 +58,16 @@ class TestDecision(TestCase):
             with self.assertRaises(ValueError):
                 forecast(self.horses, pairs)
 
+    def test_one_day_early_capture_pause(self):
+        race = dict(race_id="202606050602", start_time="10:25")
+        base = SimpleNamespace(TARGET_DATE8="20261227", now_jst=lambda: self.now,
+                               race_post_datetime=lambda d, t: self.post)
+        self.assertIsNone(due(base, [race], set(), self.post))
+        for day in ("20261226", "20261228", "20270104"):
+            with self.subTest(day=day):
+                base.TARGET_DATE8 = day
+                self.assertEqual(due(base, [race], set(), self.post), race)
+
     def test_capture(self):
         with TemporaryDirectory() as root:
             frame = pd.DataFrame({"馬番":range(1,8)})
