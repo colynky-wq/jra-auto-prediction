@@ -22,7 +22,7 @@ class TestDecision(TestCase):
         self.horses = [dict(number=i, odds=i+1, aiProbability=1/(i+1)) for i in range(1, 8)]
         self.pairs = [dict(number1=a, number2=b, oddsLow=20, oddsHigh=25)
                       for a,b in combinations(range(1,8), 2)]
-        self.wide = dict(freshnessEvidence=self.win.copy(), status="verified_interim",
+        self.wide = dict(freshnessEvidence=self.win.copy(), status="verified_early_interim",
                          raceID="202606050602", scheduledPostJST=self.post.isoformat(), pairs=self.pairs)
 
     def status(self):
@@ -60,7 +60,7 @@ class TestDecision(TestCase):
 
     def test_one_day_early_capture_pause(self):
         race = dict(race_id="202606050602", start_time="10:25")
-        base = SimpleNamespace(TARGET_DATE8="20261227", now_jst=lambda: self.now,
+        base = SimpleNamespace(TARGET_DATE8="20261227", HERE=Path(self.enterContext(TemporaryDirectory()))/"production", now_jst=lambda: self.now,
                                race_post_datetime=lambda d, t: self.post)
         self.assertIsNone(due(base, [race], set(), self.post))
         for day in ("20261226", "20261228", "20270104"):
@@ -82,6 +82,7 @@ class TestDecision(TestCase):
             self.assertIsNone(due(base, [race, dict(race,start_time="10:00")], set(), deadline))
             def fetch(*args, **kw):
                 self.assertEqual(kw["entry_html"], "entry")
+                self.assertTrue(kw["early_research"])
                 kw["win_observer"]("html", self.now)
                 return self.wide
             output = pd.DataFrame([{"馬番":i,"馬名":str(i),"単勝オッズ":i+1,"AI勝率(%)":100/(i+1)}
