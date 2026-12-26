@@ -14,6 +14,9 @@ from pathlib import Path
 from aligned_portfolio_review import read, wide_results
 from all_bet_baseline import race_key, result_state
 from all_bet_forward import write_first
+from capture_integrity_runtime import jra_optional_refusal_recorded, record_optional_jra_refusal
+from jra_entry_source import JRAEntryAccessRestricted
+from jra_win_odds_source import JRAAccessRestricted
 from build_bet_research_data import checked_results
 from formal_portfolio_capture import digest, stamp, window
 from jra_wide_odds_source import fetch_jra_wide_odds
@@ -148,13 +151,18 @@ def capture(root, race, entry_url, *, clock=lambda: datetime.now(JST),
         quote = None
         status = "missingEntryURL"
         reason = None
-        if entry_url:
+        if entry_url and jra_optional_refusal_recorded(root, date8):
+            status, reason = "fetchFailed", "officialAccessRestricted"
+        elif entry_url:
             remaining = (deadline - clock()).total_seconds()
             if remaining <= 0:
                 return "deadlineMissed"
             try:
                 quote = fetch(rid, date8, entry_url=entry_url, clock=clock,
                               request_timeout=min(8, remaining / 4))
+            except (JRAAccessRestricted, JRAEntryAccessRestricted) as exc:
+                record_optional_jra_refusal(root, date8, rid, clock(), str(exc))
+                status, reason = "fetchFailed", str(exc)
             except Exception as exc:
                 status = "fetchFailed"
                 reason = type(exc).__name__
