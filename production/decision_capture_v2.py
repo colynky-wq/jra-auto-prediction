@@ -10,6 +10,10 @@ from jra_wide_odds_source import fetch_jra_wide_odds
 
 
 def due(base, pending, attempted, deadline):
+    # One-day research pause: prioritize formal T-10 capture after 12/26's
+    # denied optional T-25 request. Do not alter the provider refusal guard.
+    if base.TARGET_DATE8 == "20261227":
+        return None
     now = base.now_jst()
     if (deadline - now).total_seconds() < 90:
         return None
