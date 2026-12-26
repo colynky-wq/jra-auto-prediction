@@ -192,6 +192,31 @@ def jra_refusal_recorded(root, date8):
         return True
 
 
+def jra_optional_refusal_recorded(root, date8):
+    """Any explicit refusal disables optional official-Web research that day."""
+    _day(date8)
+    return (jra_refusal_recorded(root, date8) or
+            (Path(root) / "reports" / date8 / "JRAWinOddsFallbackAccessRestricted.json").exists())
+
+
+def record_optional_jra_refusal(root, date8, race_id, observed_at, reason):
+    """Persist refusal without widening the existing formal eligibility rules."""
+    from prerace_snapshot_runtime import write_once_json
+    folder = Path(root) / "reports" / date8
+    folder.mkdir(parents=True, exist_ok=True)
+    # Mandatory entry/navigation refusals must remain visible even if a
+    # different optional-odds marker was frozen first.
+    if str(reason).startswith(("jra_entry_", "jra_navigation_")):
+        record_jra_refusal(root, date8, race_id, [race_id], observed_at, reason)
+    try:
+        write_once_json(folder / "JRAWinOddsFallbackAccessRestricted.json", {
+            "raceDate": _day(date8).isoformat(), "raceID": _rid(race_id),
+            "atJST": _stamp(observed_at).isoformat(), "reason": str(reason)[:160],
+        })
+    except FileExistsError:
+        pass
+
+
 def record_blocked_session(root, date8, candidate_ids, observed_at):
     item = _base(date8, "provider_blocked_session", observed_at)
     item.update(candidateRaceIDs=sorted({_rid(x) for x in candidate_ids}),
