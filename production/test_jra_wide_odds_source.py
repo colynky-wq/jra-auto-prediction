@@ -86,6 +86,21 @@ class WideSourceTests(unittest.TestCase):
             with self.assertRaisesRegex(JRAWideOddsError, "research window"):
                 self.parse(page(), outside)
 
+    def test_t25_is_explicit_and_never_a_formal_wide_snapshot(self):
+        from jra_wide_research_archive import verify_snapshot
+        early = RECEIPT - timedelta(minutes=15)
+        early_html = page("9時49分現在オッズ")
+        with self.assertRaisesRegex(JRAWideOddsError, "T-12 to T-8"):
+            self.parse(early_html, early)
+        result = self.parse(early_html, early, early_research=True)
+        self.assertEqual(result["status"], "verified_early_interim")
+        self.assertEqual(result["freshnessEvidence"]["sourceAgeSecondsAtReceipt"], 60)
+        with self.assertRaisesRegex(JRAWideOddsError, "T-26 to T-24"):
+            self.parse(page(), RECEIPT, early_research=True)
+        result.update(sourceEntryURL=URL, sourceEntryPageSha256="a" * 64)
+        with self.assertRaisesRegex(ValueError, "official interim"):
+            verify_snapshot(result, DATE, RACE, early)
+
     def test_wrong_race_or_incomplete_field_is_rejected(self):
         with self.assertRaisesRegex(JRAWinOddsError, "identity_mismatch"):
             self.parse(page(label=LABEL.replace("2レース", "3レース")))

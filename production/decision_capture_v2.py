@@ -4,15 +4,16 @@ import os
 import tempfile
 
 from decision_v2 import forecast, check_time, challenger
+from capture_integrity_runtime import jra_optional_refusal_recorded
 from jra_entry_source import JRAEntryAccessRestricted
 from jra_win_odds_source import parse_jra_win_odds, JRAAccessRestricted
-from jra_wide_odds_source import fetch_jra_wide_odds
+from jra_wide_odds_source import JRAWideOddsError, fetch_jra_wide_odds
 
 
 def due(base, pending, attempted, deadline):
     # One-day research pause: prioritize formal T-10 capture after 12/26's
     # denied optional T-25 request. Do not alter the provider refusal guard.
-    if base.TARGET_DATE8 == "20261227":
+    if base.TARGET_DATE8 == "20261227" or jra_optional_refusal_recorded(base.HERE.parent, base.TARGET_DATE8):
         return None
     now = base.now_jst()
     if (deadline - now).total_seconds() < 90:
@@ -41,7 +42,7 @@ def freeze(path, record):
 def capture(base, topk, race, hist, target_date):
     rid, day = race["race_id"], base.TARGET_DATE8
     path = base.HERE.parent / "reports" / day / "decision_v2" / (rid + ".json")
-    if path.exists():
+    if path.exists() or jra_optional_refusal_recorded(base.HERE.parent, day):
         return
     post = base.race_post_datetime(day, race["start_time"])
     record = dict(version=2, raceID=rid, day=day, scheduledPost=post.isoformat(),
@@ -62,7 +63,7 @@ def capture(base, topk, race, hist, target_date):
             observation.extend((odds, payload, evidence, requested, received))
 
         wide = fetch_jra_wide_odds(rid, day, entry_url=entry[2], entry_html=html, clock=base.now_jst,
-                                   request_timeout=5, win_observer=observe)
+                                   request_timeout=5, win_observer=observe, early_research=True)
         record["officialWide"] = wide
         if set(observation[0]["馬番"]) != set(entry[0]["馬番"]):
             raise ValueError("field changed")
@@ -84,6 +85,8 @@ def capture(base, topk, race, hist, target_date):
         raise
     except Exception as exc:
         record.update(error=type(exc).__name__, recordedAt=base.now_jst().isoformat())
+        if isinstance(exc, JRAWideOddsError):
+            record["errorDetail"] = str(exc)[:160]
         print("DECISION_V2_UNAVAILABLE", rid, repr(exc))
     freeze(path, record)
     print("DECISION_V2", rid, record["status"])

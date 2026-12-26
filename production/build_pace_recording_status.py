@@ -13,6 +13,7 @@ from pace_recording_io import (
     read_object, recording_folders, validate_prediction,
 )
 from monitor_health_runtime import apply_health, load_health
+from capture_integrity_runtime import validate_journal_record
 from pace_recording_display import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,6 +87,20 @@ def build(reports_root, lap_root, history, models_root, now):
 
     models, model_issues = load_models(models_root)
     laps, lap_issues = load_laps(lap_root)
+    refusals = defaultdict(dict)
+    for path in reports_root.glob('*/capture_integrity_v1/jra_access_refused/*.json'):
+        date8 = path.parents[2].name
+        try:
+            event = validate_journal_record(path.read_text(encoding='utf-8'), date8,
+                                            'jra_access_refused', path.name)
+            if aware_time(event['observedAtJST']) > now:
+                continue
+            for candidate in event['affectedCandidateRaceIDs']:
+                previous = refusals[event['raceDate']].get(candidate)
+                if previous is None or aware_time(event['observedAtJST']) > aware_time(previous['observedAtJST']):
+                    refusals[event['raceDate']][candidate] = event
+        except READ_ERRORS:
+            continue
     rows = []
     for rid, race in sorted(expected.items(),
                             key=lambda item: (item[1]['raceDate'], item[1].get('startTime') or '', item[0]),
@@ -160,6 +175,9 @@ def build(reports_root, lap_root, history, models_root, now):
 
         if latest_outcome and latest_outcome['stage'] == 'monitor_missed' and pred is None and not pred_error:
             state, reason = 'missing', '発走前の記録時間に間に合いませんでした。'
+        refusal = refusals[race['raceDate']].get(rid)
+        if refusal and state in {'missing', 'failed'}:
+            issues.append('JRAアクセス拒否により当日の取得を安全停止した記録があります。')
         if latest_retry:
             if stale_retry:
                 issues.append('単勝オッズの提供元更新時刻が30分を超えた試行がありました。')

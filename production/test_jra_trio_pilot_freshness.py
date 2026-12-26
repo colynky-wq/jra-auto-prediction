@@ -49,6 +49,21 @@ class PilotAndFreshnessTests(unittest.TestCase):
                                      fetch=lambda *a,**k:self.fail("must not fetch")),"officialAccessRestricted")
             self.assertFalse((marker.parent/"JRATrioPilotAttempt.json").exists())
 
+    def test_durable_refusal_and_new_refusal_stop_optional_fetch(self):
+        from capture_integrity_runtime import record_jra_refusal, jra_optional_refusal_recorded
+        from jra_win_odds_source import JRAAccessRestricted
+        with tempfile.TemporaryDirectory() as tmp:
+            record_jra_refusal(tmp, DATE, RACE, [RACE], RECEIPT, "jra_entry_access_restricted_http_403")
+            self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT,
+                                     fetch=lambda *a,**k:self.fail("must not fetch")), "officialAccessRestricted")
+        with tempfile.TemporaryDirectory() as tmp:
+            def rejected(*a, **k):
+                raise JRAAccessRestricted("jra_trio_odds_access_restricted_http_403")
+            self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT,fetch=rejected), "fetchFailed")
+            self.assertTrue(jra_optional_refusal_recorded(tmp, DATE))
+            self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT,
+                                     fetch=lambda *a,**k:self.fail("must not fetch")), "officialAccessRestricted")
+
     def test_expired_never_fetches(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(capture(tmp,self.race(),URL,clock=lambda:RECEIPT+timedelta(minutes=3),

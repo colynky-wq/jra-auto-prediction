@@ -74,7 +74,7 @@ def forecast(horses, pairs):
 
 
 def check_time(rid, day, post, now, win, wide):
-    if (wide["status"] != "verified_interim" or wide["raceID"] != rid
+    if (wide["status"] not in {"verified_early_interim", "verified_interim"} or wide["raceID"] != rid
             or datetime.fromisoformat(wide["scheduledPostJST"]) != post
             or post.strftime("%Y%m%d") != day):
         return "schedule_or_status"
@@ -87,6 +87,8 @@ def check_time(rid, day, post, now, win, wide):
         received = datetime.fromisoformat(e["receivedAtJST"])
         if not stamp <= received <= now or (now - stamp).total_seconds() > 120:
             return "stale_or_future"
+        if wide["status"] == "verified_early_interim" and not 1440 <= (post-received).total_seconds() <= 1560:
+            return "outside_window"
         stamps.append(stamp)
     if stamps[0] != stamps[1]:
         return "different_update"

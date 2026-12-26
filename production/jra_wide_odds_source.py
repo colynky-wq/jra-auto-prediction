@@ -116,7 +116,8 @@ def wide_pairs(soup, expected_numbers):
     return [by_pair[key] for key in sorted(by_pair)]
 
 
-def parse_wide_page(html, race_id, date8, expected_numbers, received_at, *, inspect_final=False):
+def parse_wide_page(html, race_id, date8, expected_numbers, received_at, *, inspect_final=False,
+                    early_research=False):
     soup = BeautifulSoup(html, "html.parser")
     verify_header(soup, "ワイドオッズ（馬番順）", race_id, date8)
     scheduled = [cell.get_text(strip=True).removeprefix("発走時刻：")
@@ -148,21 +149,25 @@ def parse_wide_page(html, race_id, date8, expected_numbers, received_at, *, insp
         "scheduledPostJST": post.isoformat(),
         "receivedAtJST": received.isoformat(),
     }
+    if inspect_final and early_research:
+        raise JRAWideOddsError("final inspection cannot be used for T-25 research")
     if display == "最終オッズ" and inspect_final:
         metadata.update(status="final_inspection", freshnessEvidence=None)
     else:
         update = INTERIM_LABEL.fullmatch(display)
         if update is None:
             raise JRAWideOddsError("explicit interim update time required; final odds cannot qualify")
-        if not timedelta(minutes=8) <= post - received <= timedelta(minutes=12):
-            raise JRAWideOddsError("Wide receipt is outside the T-12 to T-8 research window")
+        late, early = (24, 26) if early_research else (8, 12)
+        if not timedelta(minutes=late) <= post - received <= timedelta(minutes=early):
+            raise JRAWideOddsError(f"Wide receipt is outside the T-{early} to T-{late} research window")
         as_of = post.replace(hour=int(update[1]), minute=int(update[2]))
         source = {
             **metadata, "sourceTimePrecision": "minute",
             "data": {"official_datetime": as_of.isoformat()},
         }
         evidence = validate_win_odds_freshness(source, received)
-        metadata.update(status="verified_interim", freshnessEvidence=evidence)
+        metadata.update(status="verified_early_interim" if early_research else "verified_interim",
+                        freshnessEvidence=evidence)
 
     pairs = wide_pairs(soup, expected_numbers)
     return {**metadata, "pairCount": len(pairs), "horseNumbers": sorted(expected_numbers), "pairs": pairs}
@@ -170,7 +175,7 @@ def parse_wide_page(html, race_id, date8, expected_numbers, received_at, *, insp
 
 def fetch_jra_wide_odds(race_id, date8, *, entry_url=None, session=None,
                         clock=lambda: datetime.now(JST), inspect_final=False, request_timeout=20,
-                        win_observer=None, entry_html=None):
+                        win_observer=None, entry_html=None, early_research=False):
     """Read the entry page, its race-specific odds page and the linked Wide tab."""
     if not re.fullmatch(r"[0-9]{12}", race_id) or not re.fullmatch(r"[0-9]{8}", date8):
         raise JRAWideOddsError("invalid JRA race identity")
@@ -178,7 +183,8 @@ def fetch_jra_wide_odds(race_id, date8, *, entry_url=None, session=None,
         with requests.Session() as client:
             return fetch_jra_wide_odds(race_id, date8, entry_url=entry_url, session=client,
                                       clock=clock, inspect_final=inspect_final, request_timeout=request_timeout,
-                                      win_observer=win_observer, entry_html=entry_html)
+                                      win_observer=win_observer, entry_html=entry_html,
+                                      early_research=early_research)
     session.headers.update(HEADERS)
     if entry_url is None:
         entry_url = discover_entry_url(race_id, date8, session, abort_on_restricted=True)
@@ -204,7 +210,8 @@ def fetch_jra_wide_odds(race_id, date8, *, entry_url=None, session=None,
                                  timeout=request_timeout, allow_redirects=False)
     received_at = clock()
     html = checked_page(wide_response, "wide_odds")
-    snapshot = parse_wide_page(html, race_id, date8, numbers, received_at, inspect_final=inspect_final)
+    snapshot = parse_wide_page(html, race_id, date8, numbers, received_at, inspect_final=inspect_final,
+                               early_research=early_research)
     return {
         **snapshot, "sourceEntryURL": entry_url,
         "sourceEntryPageSha256": hashlib.sha256(entry.encode("utf-8")).hexdigest(),
