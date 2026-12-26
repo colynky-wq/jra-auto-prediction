@@ -238,6 +238,8 @@ def predict_live_race_topk(
                 from no_current_odds_independent import record_best_effort
                 status = record_best_effort(HERE.parent, race, hist, target_date)
                 print("NO_CURRENT_ODDS_INDEPENDENT_STATUS", rid, status)
+            except JRAEntryAccessRestricted:
+                raise
             except Exception as research_error:
                 print("NO_CURRENT_ODDS_INDEPENDENT_ERROR", rid, repr(research_error))
         raise
