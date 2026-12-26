@@ -1,7 +1,7 @@
 # KeibaAI Parallel Prediction Research (read-only)
 
 Status: quality_limited_research_only
-Source strict audit: 2026-12-26T11:45:48+09:00
+Source strict audit: 2026-12-26T12:00:33+09:00
 Formal AI / betting unchanged; no automatic candidate promotion.
 
 ## Track 1: Collection and verification

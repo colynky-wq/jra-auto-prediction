@@ -3,7 +3,7 @@
 **Status: BLOCKED — no current H1-H4 research result.**
 The prior verified research report has been superseded, not carried forward as today's result.
 
-Source audit: 2026-12-26T11:45:48+09:00
+Source audit: 2026-12-26T12:00:33+09:00
 Projection: verified; current counts: True
 Block reason: aligned input-quality failures
 Official-quality missing T-10 captures: 118
@@ -20,6 +20,6 @@ activation are inferred from this blocked status.
 
 | 方式 | 精算R | 的中R | 購入額 | 払戻額 | 人気順の払戻額 | 回収率 |
 |---|---:|---:|---:|---:|---:|---:|
-| 単勝・AI勝率3位 | 20 | 2 | 2,000円 | 1,090円 | 1,090円 | 54.50% |
-| 単勝・低配当除外 | 29 | 7 | 5,300円 | 2,330円 | 2,330円 | 43.96% |
-| 3連複・穴馬1頭 | 11 | 1 | 3,300円 | 1,590円 | 1,590円 | 48.18% |
+| 単勝・AI勝率3位 | 26 | 3 | 2,600円 | 1,890円 | 1,890円 | 72.69% |
+| 単勝・低配当除外 | 36 | 8 | 6,600円 | 3,130円 | 3,130円 | 47.42% |
+| 3連複・穴馬1頭 | 16 | 1 | 4,800円 | 1,590円 | 1,590円 | 33.12% |
