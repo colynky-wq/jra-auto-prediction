@@ -1,0 +1,23 @@
+name: KeibaAI Wide Hit Return Challenger
+on:
+  pull_request:
+    paths:
+      - 'production/*wide_direct_objective.py'
+      - 'production/*wide_hit_return*.py'
+      - 'research/wide_direct_objective_20261211/**'
+      - '.github/workflows/keibaai-wide-direct-objective.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r production/requirements.txt scipy requests beautifulsoup4
+      - run: python production/test_research_wide_direct_objective.py -v
+      - run: python production/test_wide_hit_return_challenger.py -v
