@@ -1,0 +1,32 @@
+name: JRA programme read-only compatibility probe
+on:
+  pull_request:
+    paths:
+      - 'production/jra_programme_schedule.py'
+      - '.github/workflows/keibaai-jra-programme-probe.yml'
+permissions:
+  contents: read
+jobs:
+  programme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r production/requirements.txt requests beautifulsoup4
+      - name: Read one public programme; no live capture or publication
+        run: |
+          PYTHONPATH=production python - <<'PY'
+          import requests
+          from collections import Counter
+          from jra_programme_schedule import fetch_programme
+          from live_monitor_dry_run import derive_class
+          with requests.Session() as session:
+              rows = fetch_programme(session, '20261206', classify=derive_class)
+          assert Counter(r['venue'] for r in rows) == {'中山':12,'阪神':12,'中京':12}
+          assert len({r['race_id'] for r in rows}) == 36
+          assert sum(r['surface']=='障' for r in rows) == 1
+          print('JRA_PROGRAMME_READ_ONLY_VERIFIED', len(rows))
+          PY
