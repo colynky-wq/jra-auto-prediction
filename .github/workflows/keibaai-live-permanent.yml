@@ -63,7 +63,24 @@ on:
       - 'production/test_live_capture_recovery.py'
       - 'production/live_session_slots.py'
       - 'production/test_live_session_slots.py'
+      - 'production/test_2027_startup_candidate.py'
+      - 'production/fixtures/jra_2027_days.txt'
   schedule:
+    # 2027 early prewarm: race_day waits until 07:30 in a separate job.
+    - cron: '5 18 * * 5,6,0' # 03:05 JST Sat/Sun/Mon
+    # The only planned Tue meetings in 2027, confined to the published dates.
+    - cron: '5 18 4 1 *' # 20270105 JST previous UTC day
+    - cron: '15 20 4 1 *' # 20270105 JST previous UTC day
+    - cron: '15 21 4 1 *' # 20270105 JST previous UTC day
+    - cron: '15 23 4 1 *' # 20270105 JST previous UTC day
+    - cron: '7,22,37,52 22-23 4 1 *' # 20270105 JST previous UTC day
+    - cron: '7,22,37,52 0-7 5 1 *' # 20270105 JST daytime
+    - cron: '5 18 27 12 *' # 20271228 JST previous UTC day
+    - cron: '15 20 27 12 *' # 20271228 JST previous UTC day
+    - cron: '15 21 27 12 *' # 20271228 JST previous UTC day
+    - cron: '15 23 27 12 *' # 20271228 JST previous UTC day
+    - cron: '7,22,37,52 22-23 27 12 *' # 20271228 JST previous UTC day
+    - cron: '7,22,37,52 0-7 28 12 *' # 20271228 JST daytime
     # Earlier backstop: GitHub scheduled runs can arrive hours late. The first
     # race has a fixed T-12..T-8 window; do not postdate missed captures.
     - cron: '15 20 * * 5,6,0'  # 05:15 JST Sat/Sun/Mon (UTC previous day)
@@ -122,6 +139,7 @@ jobs:
         shell: bash
         env:
           WATCHDOG_DATE: ${{ inputs.watchdog_date }}
+          KEIBAAI_EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
           date8=$(TZ=Asia/Tokyo date '+%Y%m%d')
@@ -136,6 +154,19 @@ jobs:
             echo "has_races=false" >> "$GITHUB_OUTPUT"
             echo 'Expired watchdog dispatch; no live session.'
             exit 0
+          fi
+          if [ "${{ github.event_name }}" = 'schedule' ]; then
+            startup_scope=$(python3 startup-guard/production/live_session_slots.py --startup-date-check "$date8")
+            if [ "$startup_scope" = 'out_of_scope' ]; then
+              echo "target_date=$date8" >> "$GITHUB_OUTPUT"
+              echo "has_races=false" >> "$GITHUB_OUTPUT"
+              echo "Out-of-scope date-specific startup; no live probe."
+              exit 0
+            fi
+            test "$startup_scope" = 'allowed'
+            case "$KEIBAAI_EVENT_SCHEDULE" in
+              "5 18 "*) bash startup-guard/.github/scripts/keibaai-race-day-check.sh "$date8" --planned-prewarm; exit $? ;;
+            esac
           fi
           bash startup-guard/.github/scripts/keibaai-race-day-check.sh "$date8"
 
@@ -202,6 +233,7 @@ jobs:
         run: |
           bash -n .github/scripts/keibaai-race-day-check.sh
           bash production/test_race_day_check.sh
+          python production/test_2027_startup_candidate.py
           python -m py_compile production/live_monitor_topk_publish.py production/live_monitor_topk.py production/live_monitor_dry_run.py production/win_odds_freshness.py production/win_odds_retry.py production/jra_win_odds_source.py
           python production/test_win_odds_freshness.py -v
           python production/test_win_odds_retry.py -v
