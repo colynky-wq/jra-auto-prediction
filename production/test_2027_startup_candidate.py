@@ -43,10 +43,13 @@ class Tests(unittest.TestCase):
         year=[date(2027,1,1)+timedelta(days=i) for i in range(365)]
         with ThreadPoolExecutor(max_workers=8) as pool:
             for d,(rc,out,calls) in zip(year,pool.map(self.guard,year)):
-                self.assertEqual(rc,0,d);self.assertIn('has_races='+str(d in DAYS).lower(),out,d)
+                if d in DAYS:
+                    self.assertEqual(rc,0,d);self.assertIn('has_races=true',out,d)
+                else:
+                    self.assertNotEqual(rc,0,d);self.assertEqual(out,'',d)
                 self.assertEqual(calls,2,d)
         self.assertEqual(len(DAYS),112)
-        print('YEAR_OUTAGE: 365/365 planned decisions, 112 provisional probes, 253 skips')
+        print('YEAR_OUTAGE: 365/365 planned decisions, 112 provisional probes, 253 fail-closed unknown dates')
     def test_prewarm_nonrace_no_provider_calls(self):
         for d in [date(2027,1,2),date(2027,1,3),date(2027,1,6),date(2027,3,1),date(2028,1,5)]:
             rc,out,calls=self.guard(d,True);self.assertEqual((rc,calls),(0,0));self.assertIn('has_races=false',out)
