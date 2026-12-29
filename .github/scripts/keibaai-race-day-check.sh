@@ -89,9 +89,8 @@ handle_ambiguous_calendar() {
   if allow_scheduled_day_probe "$reason"; then return 0; fi
   if confirm_2026_non_race_weekday; then return 0; fi
   if [ "${date8:0:4}" = "2027" ] && ! is_2027_race_date; then
-    emit_result false
-    echo "::warning::${date8}は公表年間日割上の非開催日です。両配信元が不確実なため監視を開始しません（${reason}）。実際の開催なしの証明ではありません。"
-    return 0
+    echo "::error::${date8}は公表年間日割上の非開催予定日ですが、両配信元が不確実なため開催なしとは扱わず停止します（${reason}）。"
+    return 1
   fi
   echo "::error::${date8}の開催確認が不確実です。開催なしとは扱わず停止します（${reason}）。"
   return 1
