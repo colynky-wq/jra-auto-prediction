@@ -24,7 +24,33 @@ JST = timezone(timedelta(hours=9))
 #
 # Expanding a worker's runtime does not authorize retroactive T-10 evidence:
 # the existing live capture timestamp validation remains unchanged.
+# Date-constrained Tuesday backups: exact UTC expressions from the workflow.
+# Reject a stale queued run or a yearly recurrence outside its 2027 JST date.
+SPECIAL_SCHEDULE_DATES = {
+    "5 18 4 1 *": "20270105",
+    "15 20 4 1 *": "20270105",
+    "15 21 4 1 *": "20270105",
+    "15 23 4 1 *": "20270105",
+    "7,22,37,52 22-23 4 1 *": "20270105",
+    "7,22,37,52 0-7 5 1 *": "20270105",
+    "5 18 27 12 *": "20271228",
+    "15 20 27 12 *": "20271228",
+    "15 21 27 12 *": "20271228",
+    "15 23 27 12 *": "20271228",
+    "7,22,37,52 22-23 27 12 *": "20271228",
+    "7,22,37,52 0-7 28 12 *": "20271228",
+}
+EARLY_PREWARM_CRON = "5 18 * * 5,6,0"
+
+def startup_date_allowed(scheduled_cron, date8):
+    if scheduled_cron == EARLY_PREWARM_CRON:
+        return date8.startswith("2027")
+    required = SPECIAL_SCHEDULE_DATES.get(scheduled_cron)
+    return required is None or required == date8
+
 CUTOFFS = {
+    EARLY_PREWARM_CRON: "17:30",
+    **{cron: "17:30" for cron in SPECIAL_SCHEDULE_DATES},
     "15 20 * * 5,6,0": "17:30",  # 05:15 JST early primary
     "15 21 * * 5,6,0": "17:30",  # 06:15 JST redundant start
     "45 22 * * *": "17:30",      # 07:45 JST primary
@@ -86,6 +112,8 @@ def choose(event_name, scheduled_cron, date8, now=None, manual_minutes=None, wat
         return {"active": True, "minutes": minutes, "reason": "manual"}
     if event_name != "schedule" or scheduled_cron not in CUTOFFS:
         raise ValueError("unregistered live event/cron; fail closed")
+    if not startup_date_allowed(scheduled_cron,date8):
+        return {"active":False,"minutes":0,"reason":"special_schedule_date_mismatch"}
     hour, minute = map(int, CUTOFFS[scheduled_cron].split(":"))
     cutoff = datetime(day.year, day.month, day.day, hour, minute, tzinfo=JST)
     remaining = (cutoff - now).total_seconds()
@@ -138,7 +166,18 @@ def main():
     parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
     parser.add_argument("--standby", action="store_true",
                         help="Wait for the morning in the separate scheduled startup job")
+    parser.add_argument("--startup-date-check", metavar="YYYYMMDD",
+                        help="Check date-constrained startup before any provider request")
     args = parser.parse_args()
+    if args.startup_date_check:
+        cron = os.environ.get("KEIBAAI_EVENT_SCHEDULE", "")
+        if cron not in CUTOFFS:
+            raise SystemExit("unregistered scheduled startup")
+        if len(args.startup_date_check)!=8 or not args.startup_date_check.isdigit():
+            raise SystemExit("invalid JST startup date")
+        datetime.strptime(args.startup_date_check,"%Y%m%d")
+        print("allowed" if startup_date_allowed(cron,args.startup_date_check) else "out_of_scope")
+        return
     if args.standby:
         seconds = overnight_standby_seconds(datetime.now(JST))
         print("LIVE_OVERNIGHT_STANDBY_SECONDS", seconds, flush=True)
