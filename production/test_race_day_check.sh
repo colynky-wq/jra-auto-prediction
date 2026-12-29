@@ -72,7 +72,7 @@ run_case 20261129 fail 404 0 true
 run_case 20261123 empty 404 0 true
 # An ordinary 2026 weekday remains a clean skip; unknown-year weekday fails closed.
 run_case 20261201 empty 404 0 false
-run_case 20271109 empty 404 0 false
+run_case 20271109 empty 404 1 none
 # Normal Saturday with blocked calendar sources remains a provisional probe.
 run_case 20261114 empty 403 0 true
 # A positive race-ID parse always takes precedence.
@@ -84,8 +84,8 @@ run_case 20281109 empty 403 1 none
 run_case 20270104 fail 403 0 true
 run_case 20270105 fail 404 0 true
 run_case 20270111 empty 404 0 true
-run_case 20270102 fail 403 0 false
-run_case 20270103 empty 404 0 false
+run_case 20270102 fail 403 1 none
+run_case 20270103 empty 404 1 none
 run_case 20271228 fail 404 0 true
 # Positive live source still overrides the annual plan (possible rescheduled meeting).
 run_case 20270106 positive 403 0 true
